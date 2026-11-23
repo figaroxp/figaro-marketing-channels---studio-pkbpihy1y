@@ -27,10 +27,21 @@ function useCol(collection: string, sort: string) {
   })
 }
 
+// Datas de calendário são gravadas ao meio-dia UTC. Ler com fuso local
+// voltaria um dia em fusos negativos, então extraímos os componentes
+// diretamente da string.
 const fmtDate = (d?: string) => {
   if (!d) return '—'
-  const dt = new Date(d)
-  return dt.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  const m = String(d).match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (!m) return '—'
+  return `${m[3]}/${m[2]}/${m[1]}`
+}
+
+const fmtDateTime = (d?: string) => {
+  if (!d) return '—'
+  const m = String(d).match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (!m) return '—'
+  return `${m[3]}/${m[2]}/${m[1]}`
 }
 
 function StatusBadge({ status }: { status?: string }) {
@@ -41,12 +52,15 @@ function StatusBadge({ status }: { status?: string }) {
     descartado: 'bg-red-700',
     ativa: 'bg-green-600',
     revisar: 'bg-amber-600',
+    substituída: 'bg-slate-400',
     usado: 'bg-slate-500',
     novo: 'bg-blue-600',
     expirado: 'bg-red-700',
   }
   return (
-    <Badge className={`${map[status || ''] || 'bg-slate-500'} text-white`}>{status || '—'}</Badge>
+    <Badge className={`${map[status || ''] || 'bg-slate-500'} whitespace-nowrap text-white`}>
+      {status || '—'}
+    </Badge>
   )
 }
 
@@ -58,7 +72,9 @@ function ValidBadge({ v }: { v?: string }) {
     pendente: 'bg-red-100 text-red-800 border-red-300',
   }
   return (
-    <span className={`inline-flex items-center rounded border px-2 py-0.5 text-xs ${map[v] || ''}`}>
+    <span
+      className={`inline-flex items-center whitespace-nowrap rounded border px-2 py-0.5 text-xs ${map[v] || ''}`}
+    >
       {v}
     </span>
   )
@@ -68,6 +84,18 @@ function Empty({ msg }: { msg: string }) {
   return <p className="py-10 text-center text-sm text-muted-foreground">{msg}</p>
 }
 
+function Stat({ label, value, hint }: { label: string; value: number; hint?: string }) {
+  return (
+    <Card>
+      <CardContent className="pt-6">
+        <p className="text-3xl font-bold tabular-nums">{value}</p>
+        <p className="text-xs font-medium">{label}</p>
+        {hint && <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p>}
+      </CardContent>
+    </Card>
+  )
+}
+
 export default function Index() {
   const [tab, setTab] = useState('materiais')
   const materiais = useCol('materiais', '-data_prevista')
@@ -75,9 +103,14 @@ export default function Index() {
   const ofertas = useCol('ofertas', '-created')
   const canais = useCol('canais', 'nome')
 
+  const pub = (materiais.data || []).filter((m) => m.status === 'publicado').length
+  const apr = (materiais.data || []).filter((m) => m.status === 'aprovado').length
+  const pend = (ofertas.data || []).filter((o) => o.status === 'novo').length
+  const b2b = (ofertas.data || []).filter((o) => o.tipo_beneficio !== 'Desconto ao guest').length
+
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8">
-      <header className="mb-8">
+      <header className="mb-6">
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
           Figaro XP · Canais de WhatsApp
         </h1>
@@ -87,21 +120,33 @@ export default function Index() {
       </header>
 
       <div className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="publicados" value={pub} hint="peças no ar" />
+        <Stat label="aprovados" value={apr} hint="prontos para publicar" />
+        <Stat label="ofertas novas" value={pend} hint="ainda não usadas" />
+        <Stat label="ofertas B2B" value={b2b} hint="não viram peça de canal" />
+      </div>
+
+      <div className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {canais.isLoading
-          ? [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24" />)
+          ? [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28" />)
           : (canais.data || []).map((c: Any) => (
               <Card key={c.id}>
                 <CardHeader className="pb-2">
-                  <CardTitle className="flex items-center justify-between text-sm font-semibold">
+                  <CardTitle className="flex items-center justify-between gap-2 text-sm font-semibold">
                     <span>{c.nome}</span>
-                    <Badge variant={c.tem_audiencia ? 'default' : 'outline'}>
+                    <Badge
+                      variant={c.tem_audiencia ? 'default' : 'outline'}
+                      className="text-[10px]"
+                    >
                       {c.tem_audiencia ? 'com guests' : 'sem guests'}
                     </Badge>
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <p className="text-xs font-medium">{c.titulo}</p>
-                  <p className="mt-1 line-clamp-3 text-xs text-muted-foreground">{c.observacoes}</p>
+                  <p className="mt-1 line-clamp-4 text-[11px] leading-relaxed text-muted-foreground">
+                    {c.observacoes}
+                  </p>
                 </CardContent>
               </Card>
             ))}
@@ -135,7 +180,7 @@ export default function Index() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Data</TableHead>
+                        <TableHead className="whitespace-nowrap">Data</TableHead>
                         <TableHead>Canal</TableHead>
                         <TableHead>Peça</TableHead>
                         <TableHead>Pilar</TableHead>
@@ -148,12 +193,12 @@ export default function Index() {
                       {materiais.data.map((m: Any) => (
                         <TableRow key={m.id}>
                           <TableCell className="whitespace-nowrap text-xs">
-                            {fmtDate(m.data_prevista)}
+                            {fmtDateTime(m.data_prevista)}
                           </TableCell>
                           <TableCell className="text-xs font-medium">
                             {m.expand?.canal?.nome || '—'}
                           </TableCell>
-                          <TableCell className="max-w-[280px] text-xs">
+                          <TableCell className="max-w-[300px] text-xs">
                             <div className="font-medium">{m.titulo}</div>
                             {m.codigo_rastreio && (
                               <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
@@ -161,7 +206,9 @@ export default function Index() {
                               </div>
                             )}
                           </TableCell>
-                          <TableCell className="text-xs">{m.pilar || '—'}</TableCell>
+                          <TableCell className="max-w-[140px] text-[11px]">
+                            {m.pilar || '—'}
+                          </TableCell>
                           <TableCell className="text-xs">{m.estagio_funil || '—'}</TableCell>
                           <TableCell>
                             <StatusBadge status={m.status} />
@@ -201,7 +248,7 @@ export default function Index() {
                         <StatusBadge status={d.status} />
                       </div>
                       <p className="mt-1 font-semibold">{d.titulo}</p>
-                      <p className="mt-1 text-sm">{d.decisao}</p>
+                      <p className="mt-1 text-sm leading-relaxed">{d.decisao}</p>
                       {d.motivo && (
                         <p className="mt-1 text-xs text-muted-foreground">
                           <span className="font-medium">Por quê: </span>
@@ -241,7 +288,7 @@ export default function Index() {
                         <TableHead>Produto</TableHead>
                         <TableHead>Benefício</TableHead>
                         <TableHead>Tipo</TableHead>
-                        <TableHead>Reserva até</TableHead>
+                        <TableHead className="whitespace-nowrap">Reserva até</TableHead>
                         <TableHead>Status</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -253,12 +300,12 @@ export default function Index() {
                           </TableCell>
                           <TableCell className="max-w-[240px] text-xs">{o.produto}</TableCell>
                           <TableCell className="text-xs font-semibold">{o.desconto}</TableCell>
-                          <TableCell className="text-xs">
+                          <TableCell className="text-[11px]">
                             <span
                               className={
                                 o.tipo_beneficio === 'Desconto ao guest'
                                   ? 'text-green-700'
-                                  : 'text-amber-700'
+                                  : 'font-medium text-amber-700'
                               }
                             >
                               {o.tipo_beneficio}
