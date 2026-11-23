@@ -24,7 +24,7 @@ migrate(
         tipo: 'geral',
         tem_audiencia: false,
         observacoes:
-          'Criado em 23/11/2026, sem audiência. Início em 24/11. Publique 1×/semana e convide pelo Instagram @figaroxp até atingir ~30 guests.',
+          'Criado em 23/11/2026, sem audiência. Início em 24/11. Publique 1x/semana e convide pelo Instagram @figaroxp até atingir ~30 guests.',
       },
       {
         nome: 'IT',
@@ -46,18 +46,22 @@ migrate(
       },
     ]
     for (let i = 0; i < canalData.length; i++) {
-      const r = new Record(canais)
-      r.set('nome', canalData[i].nome)
-      r.set('titulo', canalData[i].titulo)
-      r.set('idioma', canalData[i].idioma)
-      r.set('tipo', canalData[i].tipo)
-      r.set('tem_audiencia', canalData[i].tem_audiencia)
-      r.set('observacoes', canalData[i].observacoes)
-      app.save(r)
+      try {
+        app.findFirstRecordByData('canais', 'nome', canalData[i].nome)
+      } catch (_) {
+        const r = new Record(canais)
+        r.set('nome', canalData[i].nome)
+        r.set('titulo', canalData[i].titulo)
+        r.set('idioma', canalData[i].idioma)
+        r.set('tipo', canalData[i].tipo)
+        r.set('tem_audiencia', canalData[i].tem_audiencia)
+        r.set('observacoes', canalData[i].observacoes)
+        app.save(r)
+      }
     }
 
     // ---------------------------------------------------------------
-    // DECISÕES — as que foram tomadas em 23/11/2026
+    // DECISOES — as tomadas em 23/11/2026
     // ---------------------------------------------------------------
     const decData = [
       {
@@ -83,6 +87,7 @@ migrate(
         decisao:
           'Ordem da semana: segunda geral (hotéis, carros, transfers), afunilando até sexta com nichos.',
         motivo: 'Aproveita o pico de atenção de sexta para ofertas específicas.',
+        alternativas: '',
       },
       {
         titulo: 'Rota do clique: Concierge, não afiliado',
@@ -103,12 +108,13 @@ migrate(
         alternativas: 'Mencionar Gift para quem já tem contrato — descartado nesta fase.',
       },
       {
-        titulo: 'Oferta de terceiro pode ser divulgada com "estoque limitado"',
+        titulo: 'Oferta de terceiro pode ser divulgada com «estoque limitado»',
         tema: 'Oferta',
         decisao:
-          'Pode divulgar qualquer oferta mesmo sem estar no sistema, sempre com "estoque limitado — confira a disponibilidade".',
+          'Pode divulgar qualquer oferta mesmo sem estar no sistema, sempre com «estoque limitado — confira a disponibilidade».',
         motivo:
-          'A promessa passa a ser "eu te consigo isso", não "eu tenho isso". Elimina o risco de não honrar.',
+          'A promessa passa a ser «eu te consigo isso», não «eu tenho isso». Elimina o risco de não honrar.',
+        alternativas: '',
       },
       {
         titulo: 'Teste de horário do PT em duas semanas, fora da BF',
@@ -126,6 +132,7 @@ migrate(
           'Convidar os 184 guests por mensagem 1:1, separados por idioma, com opção explícita de recusa.',
         motivo:
           'O caminho mais curto de aquisição. A recusa explícita evita denúncia e bloqueio do número.',
+        alternativas: '',
       },
       {
         titulo: 'EN e IT: 1 peça por semana até 30 guests',
@@ -134,6 +141,7 @@ migrate(
           'Não publicar diariamente em canal vazio. Uma peça por semana, nascida no Instagram, até o canal atingir ~30 guests.',
         motivo:
           'Publicar para zero queima conteúdo bom sem retorno e faz parecer que a estratégia falhou quando o problema é distribuição.',
+        alternativas: '',
       },
       {
         titulo: 'MEDNESP em canal próprio, separado dos três gerais',
@@ -141,15 +149,17 @@ migrate(
         decisao:
           'Canal MEDNESP separado. Nunca apresentar a Figaro como organizadora, patrocinadora ou representante do congresso.',
         motivo:
-          'Misturar um congresso médico-espírita com "hotéis até 68%" afasta os dois públicos. A organização é da AME-Brasil.',
+          'Misturar um congresso médico-espírita com «hotéis até 68%» afasta os dois públicos. A organização é da AME-Brasil.',
+        alternativas: '',
       },
       {
-        titulo: 'Frequência: 3× por semana fora de campanha',
+        titulo: 'Frequência: 3x por semana fora de campanha',
         tema: 'Pauta',
         decisao:
           'Segunda (inspiração), quarta (valor/Concierge), sexta (oportunidade). Amplia em campanhas sazonais.',
         motivo:
           'Qualidade e consistência valem mais que quantidade. Sete ofertas em sete dias é catálogo, não canal.',
+        alternativas: '',
       },
       {
         titulo: 'Formato de entrega AEC com 11 campos obrigatórios',
@@ -158,22 +168,27 @@ migrate(
           'Toda peça entregue com: canal, data, pilar, objetivo AEC, tema, por que faz sentido, post pronto, sugestão visual, CTA, fonte e status de validação, e como medir.',
         motivo:
           'Status de validação explícito (confirmado / em análise / pendente) impede publicar número não verificado.',
+        alternativas: '',
       },
     ]
     for (let i = 0; i < decData.length; i++) {
-      const r = new Record(decisoes)
-      r.set('titulo', decData[i].titulo)
-      r.set('data', '2026-11-23 00:00:00.000Z')
-      r.set('tema', decData[i].tema)
-      r.set('decisao', decData[i].decisao)
-      r.set('motivo', decData[i].motivo || '')
-      r.set('alternativas', decData[i].alternativas || '')
-      r.set('status', 'ativa')
-      app.save(r)
+      try {
+        app.findFirstRecordByData('decisoes', 'titulo', decData[i].titulo)
+      } catch (_) {
+        const r = new Record(decisoes)
+        r.set('titulo', decData[i].titulo)
+        r.set('data', '2026-11-23 00:00:00.000Z')
+        r.set('tema', decData[i].tema)
+        r.set('decisao', decData[i].decisao)
+        r.set('motivo', decData[i].motivo || '')
+        r.set('alternativas', decData[i].alternativas || '')
+        r.set('status', 'ativa')
+        app.save(r)
+      }
     }
 
     // ---------------------------------------------------------------
-    // OFERTAS — banco atual
+    // OFERTAS
     // ---------------------------------------------------------------
     const ofData = [
       {
@@ -229,6 +244,7 @@ migrate(
         desconto: 'até 40%',
         tipo_beneficio: 'Desconto ao guest',
         categoria: 'transportation-travel > accommodations > hotels',
+        reserva_ate: '',
         restricoes: 'Newsletter de consumidor. Exige link de afiliado da Figaro para rastreio.',
         origem: 'E-mail',
         status: 'novo',
@@ -239,6 +255,7 @@ migrate(
         desconto: '25%',
         tipo_beneficio: 'Desconto ao guest',
         categoria: 'transportation-travel > transport & mobility > car rental',
+        reserva_ate: '',
         restricoes: 'Informado por Daniel em 23/11. Não localizado em e-mail nem portal.',
         origem: 'Direto do partner',
         status: 'novo',
@@ -249,13 +266,14 @@ migrate(
         desconto: '15%',
         tipo_beneficio: 'Desconto ao guest',
         categoria: 'transportation-travel > transport & mobility > transfers',
+        reserva_ate: '',
         restricoes: 'Informado por Daniel em 23/11. Não localizado em e-mail nem portal.',
         origem: 'Direto do partner',
         status: 'novo',
       },
       {
-        partner: "Teatro dell'Opera di Roma",
-        produto: '"Le Cenerentole" — plateia e galeria',
+        partner: 'Teatro dell Opera di Roma',
+        produto: 'Le Cenerentole — plateia e galeria',
         desconto: '50%',
         tipo_beneficio: 'Desconto ao guest',
         categoria: 'live > shows > opera-classical',
@@ -279,7 +297,7 @@ migrate(
       },
       {
         partner: 'Macerata Opera Festival',
-        produto: "Tosca, Elisir d'amore, Traviata degli specchi",
+        produto: 'Tosca, Elisir d amore, Traviata degli specchi',
         desconto: '2 ingressos pelo preço de 1',
         tipo_beneficio: 'Desconto ao guest',
         categoria: 'live > shows > opera-classical',
@@ -291,7 +309,7 @@ migrate(
       {
         partner: 'Ticketmaster Brasil',
         produto: 'Foo Fighters — Belo Horizonte, 18/02/2027',
-        desconto: '60% sobre inteira (setor Cadeira Superior)',
+        desconto: '60% sobre inteira (Cadeira Superior)',
         tipo_beneficio: 'Desconto ao guest',
         categoria: 'live > concerts & music',
         reserva_ate: '2026-12-04 00:00:00.000Z',
@@ -348,14 +366,15 @@ migrate(
     ]
     for (let i = 0; i < ofData.length; i++) {
       const r = new Record(ofertas)
-      Object.keys(ofData[i]).forEach(function (k) {
-        r.set(k, ofData[i][k])
-      })
+      const keys = Object.keys(ofData[i])
+      for (let k = 0; k < keys.length; k++) {
+        r.set(keys[k], ofData[i][keys[k]])
+      }
       app.save(r)
     }
 
     // ---------------------------------------------------------------
-    // MATERIAIS — o que já foi produzido
+    // MATERIAIS
     // ---------------------------------------------------------------
     const canalPT = app.findFirstRecordByData('canais', 'nome', 'PT').id
     const canalEN = app.findFirstRecordByData('canais', 'nome', 'EN').id
@@ -368,7 +387,7 @@ migrate(
         canal: canalPT,
         data_prevista: '2026-11-23 17:00:00.000Z',
         pilar: 'D — Oportunidades selecionadas',
-        objetivo_aec: 'Atrair, Converter',
+        objetivo_aec: 'Atrair',
         estagio_funil: 'Topo',
         categorias: 'hotels, car rental, transfers',
         destino_clique: 'Concierge',
@@ -381,7 +400,7 @@ migrate(
           'Único post publicado no dia 23/11 — só no canal PT, que é o único com audiência.',
       },
       {
-        titulo: 'BF D1 — EN (não publicado)',
+        titulo: 'BF D1 — EN (adiado para 24/11)',
         canal: canalEN,
         data_prevista: '2026-11-24 17:00:00.000Z',
         pilar: 'D — Oportunidades selecionadas',
@@ -394,10 +413,10 @@ migrate(
         validacao: 'confirmado',
         fonte: 'Mesma base do PT.',
         observacoes:
-          'Texto pronto em inglês. Adiado para 24/11 porque o canal não tem audiência. Publicar 1×/semana até ~30 guests.',
+          'Texto pronto em inglês. Adiado porque o canal não tem audiência. Publicar 1x/semana até ~30 guests.',
       },
       {
-        titulo: 'BF D1 — IT (não publicado)',
+        titulo: 'BF D1 — IT (adiado para 24/11)',
         canal: canalIT,
         data_prevista: '2026-11-24 17:00:00.000Z',
         pilar: 'D — Oportunidades selecionadas',
@@ -410,7 +429,7 @@ migrate(
         validacao: 'confirmado',
         fonte: 'Mesma base do PT.',
         observacoes:
-          'Texto pronto em italiano. Adiado para 24/11. Ponte de aquisição: OperaLife Magazine.',
+          'Texto pronto em italiano. Adiado porque o canal não tem audiência. Ponte de aquisição: OperaLife Magazine.',
       },
       {
         titulo: 'MEDNESP — últimas unidades no Mar Hotel',
@@ -427,7 +446,7 @@ migrate(
         fonte:
           'Estoque próprio: pré-reserva em nome de FIGARO XP, menos de 10 unidades. Lotação oficial esgotada pela AME-Brasil.',
         observacoes:
-          'Falta o número exato de unidades e o preço — sem isso o texto usa "menos de 10".',
+          'Falta o número exato de unidades e o preço — sem isso o texto usa «menos de 10».',
       },
       {
         titulo: 'MEDNESP — quem voa de onde (TAP / Latam / Gol / Azul)',
@@ -442,13 +461,14 @@ migrate(
         status: 'rascunho',
         validacao: 'confirmado',
         fonte: 'Cias aéreas informadas por Daniel.',
+        observacoes: '',
       },
       {
         titulo: 'MEDNESP — o transfer que ninguém oferece',
         canal: canalMED,
         data_prevista: '2026-12-15 12:00:00.000Z',
         pilar: 'Serviço',
-        objetivo_aec: 'Engajar, Converter',
+        objetivo_aec: 'Converter',
         estagio_funil: 'Fundo',
         categorias: 'transfers',
         destino_clique: 'Concierge',
@@ -461,17 +481,16 @@ migrate(
     ]
     for (let i = 0; i < matData.length; i++) {
       const r = new Record(materiais)
-      Object.keys(matData[i]).forEach(function (k) {
-        r.set(k, matData[i][k])
-      })
+      const keys = Object.keys(matData[i])
+      for (let k = 0; k < keys.length; k++) {
+        r.set(keys[k], matData[i][keys[k]])
+      }
       app.save(r)
     }
   },
   (app) => {
-    // down: remove os registros criados por esta carga
     const names = ['materiais', 'ofertas', 'decisoes', 'canais']
     for (let n = 0; n < names.length; n++) {
-      const col = app.findCollectionByNameOrId(names[n])
       const recs = app.findAllRecords(names[n])
       for (let i = 0; i < recs.length; i++) {
         app.delete(recs[i])

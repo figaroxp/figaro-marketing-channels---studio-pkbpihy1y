@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-23T19:14:11.400Z",
+  "generatedAt": "2026-11-23T19:18:53.576Z",
   "collections": [
     {
       "name": "users",
@@ -29,20 +29,477 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate"]
+          "autodateTriggers": [
+            "onCreate"
+          ]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate", "onUpdate"]
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
         }
       ],
       "indexes": [
         "CREATE UNIQUE INDEX `idx_tokenKey__pb_users_auth_` ON `users` (`tokenKey`)",
         "CREATE UNIQUE INDEX `idx_email__pb_users_auth_` ON `users` (`email`) WHERE `email` != ''"
       ]
+    },
+    {
+      "name": "canais",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "nome",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "PT",
+            "EN",
+            "IT",
+            "MEDNESP",
+            "Outro"
+          ]
+        },
+        {
+          "name": "titulo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "idioma",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "pt-BR",
+            "en",
+            "it",
+            "es"
+          ]
+        },
+        {
+          "name": "tipo",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "geral",
+            "evento",
+            "nicho"
+          ]
+        },
+        {
+          "name": "tem_audiencia",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "observacoes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": [
+            "onCreate"
+          ]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "decisoes",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "titulo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "data",
+          "type": "date",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "tema",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "Estratégia",
+            "Pauta",
+            "Horário",
+            "Idioma",
+            "Oferta",
+            "Tom de voz",
+            "Segmentação",
+            "Operação",
+            "Ferramenta"
+          ]
+        },
+        {
+          "name": "decisao",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "motivo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "alternativas",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "ativa",
+            "revisar",
+            "substituída"
+          ]
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": [
+            "onCreate"
+          ]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "materiais",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "titulo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "data_prevista",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "canal",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "canais"
+        },
+        {
+          "name": "pilar",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "A — Inspiração",
+            "B — Cultura e entretenimento",
+            "C — Concierge explica",
+            "D — Oportunidades selecionadas",
+            "E — Figaro XP por dentro",
+            "Logística",
+            "Hospedagem",
+            "Destino",
+            "Serviço"
+          ]
+        },
+        {
+          "name": "objetivo_aec",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "Atrair",
+            "Engajar",
+            "Converter"
+          ]
+        },
+        {
+          "name": "estagio_funil",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "Topo",
+            "Meio",
+            "Fundo",
+            "Fechamento"
+          ]
+        },
+        {
+          "name": "categorias",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "destino_clique",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "Concierge",
+            "Platform",
+            "Afiliado",
+            "Nenhum"
+          ]
+        },
+        {
+          "name": "codigo_rastreio",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "texto",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "rascunho",
+            "aprovado",
+            "publicado",
+            "descartado"
+          ]
+        },
+        {
+          "name": "validacao",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "confirmado",
+            "em análise",
+            "pendente"
+          ]
+        },
+        {
+          "name": "fonte",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "observacoes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": [
+            "onCreate"
+          ]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "ofertas",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "partner",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "produto",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "desconto",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tipo_beneficio",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "Desconto ao guest",
+            "Comissão B2B",
+            "Cortesia",
+            "Sorteio/Incentivo"
+          ]
+        },
+        {
+          "name": "categoria",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "reserva_ate",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "viagem_ate",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "restricoes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "origem",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "E-mail",
+            "Portal de afiliado",
+            "Web",
+            "Direto do partner"
+          ]
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "novo",
+            "usado",
+            "expirado",
+            "descartado"
+          ]
+        },
+        {
+          "name": "usado_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": [
+            "onCreate"
+          ]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
+        }
+      ],
+      "indexes": []
     }
   ]
 }
