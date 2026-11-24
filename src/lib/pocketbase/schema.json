@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-23T19:21:46.135Z",
+  "generatedAt": "2026-11-24T15:25:22.729Z",
   "collections": [
     {
       "name": "users",
@@ -29,19 +29,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -65,13 +60,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "PT",
-            "EN",
-            "IT",
-            "MEDNESP",
-            "Outro"
-          ]
+          "selectValues": ["PT", "EN", "IT", "MEDNESP", "Outro", "DE", "FR", "Gossip", "Newsletter"]
         },
         {
           "name": "titulo",
@@ -84,23 +73,14 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "pt-BR",
-            "en",
-            "it",
-            "es"
-          ]
+          "selectValues": ["pt-BR", "en", "it", "es"]
         },
         {
           "name": "tipo",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "geral",
-            "evento",
-            "nicho"
-          ]
+          "selectValues": ["geral", "evento", "nicho"]
         },
         {
           "name": "tem_audiencia",
@@ -119,19 +99,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": []
@@ -173,7 +148,10 @@
             "Tom de voz",
             "Segmentação",
             "Operação",
-            "Ferramenta"
+            "Ferramenta",
+            "Conteúdo",
+            "Tradução",
+            "SEO"
           ]
         },
         {
@@ -199,30 +177,21 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "ativa",
-            "revisar",
-            "substituída"
-          ]
+          "selectValues": ["ativa", "revisar", "substituída"]
         },
         {
           "name": "created",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": []
@@ -279,23 +248,14 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "Atrair",
-            "Engajar",
-            "Converter"
-          ]
+          "selectValues": ["Atrair", "Engajar", "Converter"]
         },
         {
           "name": "estagio_funil",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "Topo",
-            "Meio",
-            "Fundo",
-            "Fechamento"
-          ]
+          "selectValues": ["Topo", "Meio", "Fundo", "Fechamento"]
         },
         {
           "name": "categorias",
@@ -308,12 +268,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "Concierge",
-            "Platform",
-            "Afiliado",
-            "Nenhum"
-          ]
+          "selectValues": ["Concierge", "Platform", "Afiliado", "Nenhum"]
         },
         {
           "name": "codigo_rastreio",
@@ -332,23 +287,14 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "rascunho",
-            "aprovado",
-            "publicado",
-            "descartado"
-          ]
+          "selectValues": ["rascunho", "aprovado", "publicado", "descartado"]
         },
         {
           "name": "validacao",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "confirmado",
-            "em análise",
-            "pendente"
-          ]
+          "selectValues": ["confirmado", "em análise", "pendente"]
         },
         {
           "name": "fonte",
@@ -367,19 +313,28 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "artigo",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "artigos"
+        },
+        {
+          "name": "pilar_gossip",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["LIVE", "NIGHTLIFE", "TOURISM", "TRAVEL", "GASTRONOMY", "BOTTEGA 15"]
         }
       ],
       "indexes": []
@@ -418,12 +373,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "Desconto ao guest",
-            "Comissão B2B",
-            "Cortesia",
-            "Sorteio/Incentivo"
-          ]
+          "selectValues": ["Desconto ao guest", "Comissão B2B", "Cortesia", "Sorteio/Incentivo"]
         },
         {
           "name": "categoria",
@@ -454,24 +404,14 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "E-mail",
-            "Portal de afiliado",
-            "Web",
-            "Direto do partner"
-          ]
+          "selectValues": ["E-mail", "Portal de afiliado", "Web", "Direto do partner"]
         },
         {
           "name": "status",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "novo",
-            "usado",
-            "expirado",
-            "descartado"
-          ]
+          "selectValues": ["novo", "usado", "expirado", "descartado"]
         },
         {
           "name": "usado_em",
@@ -484,19 +424,926 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "fontes",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "titulo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "url",
+          "type": "url",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "tipo",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["venue", "festival", "teatro", "agenda", "veículo", "API", "oficial"]
+        },
+        {
+          "name": "mercado",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["BR", "IT", "ES", "FR", "DE", "Global"]
+        },
+        {
+          "name": "categoria",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["LIVE", "NIGHTLIFE", "TOURISM", "TRAVEL", "GASTRONOMY", "BOTTEGA 15"]
+        },
+        {
+          "name": "confiabilidade",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["alta", "média", "a confirmar"]
+        },
+        {
+          "name": "ultima_verificacao",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["ativa", "instável", "morta"]
+        },
+        {
+          "name": "observacoes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "pautas",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "tema",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "angulo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "categoria",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["LIVE", "NIGHTLIFE", "TOURISM", "TRAVEL", "GASTRONOMY", "BOTTEGA 15"]
+        },
+        {
+          "name": "lente",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["passado", "presente", "futuro"]
+        },
+        {
+          "name": "mercados",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["BR", "IT", "ES", "FR", "DE", "Global"]
+        },
+        {
+          "name": "personagem",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "expansao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "fontes",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "fontes"
+        },
+        {
+          "name": "criterios_ok",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "sinal_origem",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["figaro_trend", "engajamento", "fonte", "manual"]
+        },
+        {
+          "name": "sinal_detalhe",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["sugerida", "aprovada", "em teste", "aprovada Core", "descartada"]
+        },
+        {
+          "name": "semana",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "motivo_descarte",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "artigos",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "titulo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "subtitulo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "meta_description",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "formato",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["news", "guide", "interview", "list", "opinion", "review"]
+        },
+        {
+          "name": "categoria",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["LIVE", "NIGHTLIFE", "TOURISM", "TRAVEL", "GASTRONOMY", "BOTTEGA 15"]
+        },
+        {
+          "name": "subcategoria",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "autor",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "lente",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["passado", "presente", "futuro"]
+        },
+        {
+          "name": "pais",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cidade",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tags",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "slug_proposto",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "slug_core",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "corpo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tempo_leitura",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "evergreen",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "patrocinado",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "has_cta",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "core_article_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "core_status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["draft", "scheduled", "published", "archived"]
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["pauta", "rascunho", "em teste", "pronto Core", "publicado", "arquivado"]
+        },
+        {
+          "name": "pauta",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "pautas"
+        },
+        {
+          "name": "publicado_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "url",
+          "type": "url",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "observacoes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "prontidao_core",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "artigo",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "artigos"
+        },
+        {
+          "name": "titulo_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "subtitulo_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "meta_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "categoria_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "autor_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "imagem_direitos_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "slug_en_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "slug_unico_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pais_cidade_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "formato_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tags_normalizadas_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "blocos_validos_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "score",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["pronto", "pendente"]
+        },
+        {
+          "name": "bloqueios",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "traducoes",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "artigo",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "artigos"
+        },
+        {
+          "name": "locale",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["pt-BR", "en", "it", "es", "fr", "de"]
+        },
+        {
+          "name": "titulo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "subtitulo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "meta_description",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "corpo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "slug_localizado",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "origem",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["deepl", "humano", "deepl+revisão"]
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["machine", "revisado", "aprovado", "com problema"]
+        },
+        {
+          "name": "ajustes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "revisado_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "auditoria_seo",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "artigo",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "artigos"
+        },
+        {
+          "name": "locale",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["pt-BR", "en", "it", "es", "fr", "de"]
+        },
+        {
+          "name": "rodada",
+          "type": "date",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "publicado",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "titulo_proprio",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "vocabulario_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "strings_fixas_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tags_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cta_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "hreflang_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "slug_idioma_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "meta_len_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "lang_attr_ok",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "score",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "sugestoes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["ok", "corrigir", "corrigido"]
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "midias",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "artigo",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "artigos"
+        },
+        {
+          "name": "url",
+          "type": "url",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "tipo",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["capa", "corpo", "cta", "avatar"]
+        },
+        {
+          "name": "licenca",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "própria Figaro",
+            "licenciada",
+            "cortesia press kit",
+            "cortesia do autor",
+            "CC BY",
+            "CC BY-SA",
+            "CC0"
           ]
+        },
+        {
+          "name": "credito",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "licenca_url",
+          "type": "url",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ia_gerada",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ferramenta_ia",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "alt",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "legenda",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "glossario",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "termo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "tipo",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["não-traduzir", "canônico", "proibido", "título oficial"]
+        },
+        {
+          "name": "equivalente",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "idioma",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["pt-BR", "en", "it", "es", "fr", "de"]
+        },
+        {
+          "name": "definicao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "regra",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "origem_decisao",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "decisoes"
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": []
