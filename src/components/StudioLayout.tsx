@@ -1,6 +1,7 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/use-auth'
 import { Button } from '@/components/ui/button'
+import ErrorBoundary from '@/components/ErrorBoundary'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { ICON_F, LOGO_FUNDO_CLARO } from '@/lib/branding'
@@ -43,6 +44,10 @@ const itensAdmin = [{ to: '/equipe', label: 'Equipe', icon: Users, end: false }]
 
 export default function StudioLayout() {
   const { user, logout } = useAuth()
+  // A fronteira por página é recriada a cada troca de rota: navegar pelo menu
+  // limpa o estado de erro e a página volta a tentar renderizar do zero.
+  const location = useLocation()
+  const paginaKey = location.pathname
   const navigate = useNavigate()
   const menu = user?.isAdmin ? [...itens, ...itensAdmin] : itens
 
@@ -111,7 +116,9 @@ export default function StudioLayout() {
       </aside>
 
       <div className="min-w-0 flex-1">
-        <Outlet />
+        <ErrorBoundary key={paginaKey} compacto>
+          <Outlet />
+        </ErrorBoundary>
       </div>
     </div>
   )
