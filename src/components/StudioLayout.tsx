@@ -16,6 +16,7 @@ import {
   BookOpen,
   Library,
   Target,
+  BarChart3,
   CalendarDays,
   LogOut,
   Users,
@@ -33,6 +34,7 @@ const itens = [
   { to: '/glossario', label: 'Glossário', icon: BookOpen },
   { to: '/fontes', label: 'Fontes', icon: Library },
   { to: '/prontidao-core', label: 'Prontidão Core', icon: Target },
+  { to: '/metricas', label: 'Métricas', icon: BarChart3 },
   { to: '/calendario', label: 'Calendário', icon: CalendarDays },
 ]
 

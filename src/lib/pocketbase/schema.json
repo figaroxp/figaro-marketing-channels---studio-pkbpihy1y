@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-25T12:12:37.193Z",
+  "generatedAt": "2026-11-25T13:09:19.790Z",
   "collections": [
     {
       "name": "users",
@@ -71,7 +71,7 @@
         {
           "name": "nome",
           "type": "select",
-          "required": true,
+          "required": false,
           "system": false,
           "selectValues": ["PT", "EN", "IT", "MEDNESP", "Outro", "DE", "FR", "Gossip", "Newsletter"]
         },
@@ -84,9 +84,9 @@
         {
           "name": "idioma",
           "type": "select",
-          "required": false,
+          "required": true,
           "system": false,
-          "selectValues": ["pt-BR", "en", "it", "es"]
+          "selectValues": ["pt-BR", "en", "it", "es", "fr", "de"]
         },
         {
           "name": "tipo",
@@ -120,9 +120,47 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "plataforma",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "WhatsApp",
+            "Instagram",
+            "Facebook",
+            "X",
+            "TikTok",
+            "LinkedIn",
+            "Newsletter",
+            "DEM",
+            "Blog/Site"
+          ]
+        },
+        {
+          "name": "linha_editorial",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["Figaro XP", "MEDNESP 2027", "Gossip", "Bottega 15"]
+        },
+        {
+          "name": "handle",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "url",
+          "type": "url",
+          "required": false,
+          "system": false
         }
       ],
-      "indexes": []
+      "indexes": [
+        "CREATE UNIQUE INDEX `idx_canais_eixo` ON `canais` (plataforma, linha_editorial, idioma)"
+      ]
     },
     {
       "name": "decisoes",
@@ -240,23 +278,6 @@
           "collectionRef": "canais"
         },
         {
-          "name": "pilar",
-          "type": "select",
-          "required": false,
-          "system": false,
-          "selectValues": [
-            "A — Inspiração",
-            "B — Cultura e entretenimento",
-            "C — Concierge explica",
-            "D — Oportunidades selecionadas",
-            "E — Figaro XP por dentro",
-            "Logística",
-            "Hospedagem",
-            "Destino",
-            "Serviço"
-          ]
-        },
-        {
           "name": "objetivo_aec",
           "type": "select",
           "required": false,
@@ -355,6 +376,54 @@
           "required": false,
           "system": false,
           "collectionRef": "users"
+        },
+        {
+          "name": "publicado_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "visualizacoes",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "reacoes",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cliques",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "conversas_geradas",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "aprovado_por",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "aprovado_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pilar",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": ["CREATE INDEX `idx_materiais_responsavel` ON `materiais` (responsavel)"]
@@ -671,6 +740,13 @@
           "required": false,
           "system": false,
           "collectionRef": "users"
+        },
+        {
+          "name": "canais",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "canais"
         }
       ],
       "indexes": ["CREATE INDEX `idx_pautas_responsavel` ON `pautas` (responsavel)"]
@@ -862,9 +938,43 @@
           "required": false,
           "system": false,
           "collectionRef": "users"
+        },
+        {
+          "name": "canais",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "canais"
+        },
+        {
+          "name": "corpo_blocos",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cta_tipo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cta_chave",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cta_destino",
+          "type": "url",
+          "required": false,
+          "system": false
         }
       ],
-      "indexes": ["CREATE INDEX `idx_artigos_responsavel` ON `artigos` (responsavel)"]
+      "indexes": [
+        "CREATE INDEX `idx_artigos_responsavel` ON `artigos` (responsavel)",
+        "CREATE UNIQUE INDEX `idx_artigos_slug_proposto` ON `artigos` (slug_proposto)"
+      ]
     },
     {
       "name": "prontidao_core",
@@ -995,6 +1105,12 @@
           "required": false,
           "system": false,
           "collectionRef": "users"
+        },
+        {
+          "name": "executado_em",
+          "type": "date",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": ["CREATE INDEX `idx_prontidao_core_responsavel` ON `prontidao_core` (responsavel)"]
@@ -1100,9 +1216,24 @@
           "required": false,
           "system": false,
           "collectionRef": "users"
+        },
+        {
+          "name": "corpo_blocos",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "publicado_em",
+          "type": "date",
+          "required": false,
+          "system": false
         }
       ],
-      "indexes": ["CREATE INDEX `idx_traducoes_responsavel` ON `traducoes` (responsavel)"]
+      "indexes": [
+        "CREATE INDEX `idx_traducoes_responsavel` ON `traducoes` (responsavel)",
+        "CREATE UNIQUE INDEX `idx_traducoes_artigo_locale` ON `traducoes` (artigo, locale)"
+      ]
     },
     {
       "name": "auditoria_seo",
@@ -1236,7 +1367,10 @@
           "collectionRef": "users"
         }
       ],
-      "indexes": ["CREATE INDEX `idx_auditoria_seo_responsavel` ON `auditoria_seo` (responsavel)"]
+      "indexes": [
+        "CREATE INDEX `idx_auditoria_seo_responsavel` ON `auditoria_seo` (responsavel)",
+        "CREATE UNIQUE INDEX `idx_auditoria_seo_rodada` ON `auditoria_seo` (artigo, locale, rodada)"
+      ]
     },
     {
       "name": "midias",
@@ -1340,6 +1474,26 @@
           "required": false,
           "system": false,
           "collectionRef": "users"
+        },
+        {
+          "name": "canal",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "canais"
+        },
+        {
+          "name": "hash_sha256",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "material",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "materiais"
         }
       ],
       "indexes": ["CREATE INDEX `idx_midias_responsavel` ON `midias` (responsavel)"]
@@ -1366,7 +1520,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": ["não-traduzir", "canônico", "proibido", "título oficial"]
+          "selectValues": ["não-traduzir", "canônico", "proibido", "título oficial", "pilar"]
         },
         {
           "name": "equivalente",
@@ -1416,6 +1570,84 @@
         }
       ],
       "indexes": []
+    },
+    {
+      "name": "metricas",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "material",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "materiais"
+        },
+        {
+          "name": "data",
+          "type": "date",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "visualizacoes",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "reacoes",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cliques",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "conversas_geradas",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "observacoes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "responsavel",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE UNIQUE INDEX idx_metricas_material_data ON metricas (material, data)"]
     }
   ]
 }

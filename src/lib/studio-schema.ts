@@ -9,6 +9,7 @@ export type CampoTipo =
   | 'select'
   | 'multi'
   | 'relacao'
+  | 'relacao_multi'
   | 'bool'
 
 export interface Campo {
@@ -22,6 +23,8 @@ export interface Campo {
   placeholder?: string
   /** textarea larga (ocupa a linha inteira) */
   larga?: boolean
+  /** exibido no lugar do id na coluna/formulário de relação (ex: canais → nome) */
+  rotuloRelacao?: string
 }
 
 export interface ModuloConfig {
@@ -42,6 +45,18 @@ export interface ModuloConfig {
 
 const CATEGORIAS = ['LIVE', 'NIGHTLIFE', 'TOURISM', 'TRAVEL', 'GASTRONOMY', 'BOTTEGA 15']
 const LENTES = ['passado', 'presente', 'futuro']
+const PLATAFORMAS = [
+  'WhatsApp',
+  'Instagram',
+  'Facebook',
+  'X',
+  'TikTok',
+  'LinkedIn',
+  'Newsletter',
+  'DEM',
+  'Blog/Site',
+]
+const LINHAS = ['Figaro XP', 'MEDNESP 2027', 'Gossip', 'Bottega 15']
 const LOCAIS = ['pt-BR', 'en', 'it', 'es', 'fr', 'de']
 const MERCADOS = ['BR', 'IT', 'ES', 'FR', 'DE', 'Global']
 
@@ -54,23 +69,45 @@ export const MODULOS: Record<string, ModuloConfig> = {
   canais: {
     colecao: 'canais',
     titulo: 'Canais',
-    subtitulo: 'Canais de comunicação da Central de Marketing (WhatsApp e afins).',
+    subtitulo:
+      'Canais de comunicação da Central de Marketing, com plataforma, linha editorial e idioma.',
     campoTitulo: 'titulo',
     ordenar: 'nome',
-    colunas: ['nome', 'titulo', 'idioma', 'tipo', 'tem_audiencia'],
-    filtros: ['tipo'],
+    colunas: ['nome', 'titulo', 'plataforma', 'linha_editorial', 'idioma', 'tipo'],
+    filtros: ['plataforma', 'linha_editorial', 'tipo'],
     busca: ['titulo', 'observacoes'],
     campos: [
       {
         nome: 'nome',
         rotulo: 'Canal',
         tipo: 'select',
-        obrigatorio: true,
         opcoes: ['PT', 'EN', 'IT', 'MEDNESP', 'Outro', 'DE', 'FR', 'Gossip', 'Newsletter'],
       },
       { nome: 'titulo', rotulo: 'Título do canal', tipo: 'text', obrigatorio: true },
-      { nome: 'idioma', rotulo: 'Idioma', tipo: 'select', opcoes: ['pt-BR', 'en', 'it', 'es'] },
+      {
+        nome: 'plataforma',
+        rotulo: 'Plataforma',
+        tipo: 'select',
+        obrigatorio: true,
+        opcoes: PLATAFORMAS,
+      },
+      {
+        nome: 'linha_editorial',
+        rotulo: 'Linha editorial',
+        tipo: 'select',
+        obrigatorio: true,
+        opcoes: LINHAS,
+      },
+      {
+        nome: 'idioma',
+        rotulo: 'Idioma',
+        tipo: 'select',
+        obrigatorio: true,
+        opcoes: ['pt-BR', 'en', 'it', 'es', 'fr', 'de'],
+      },
       { nome: 'tipo', rotulo: 'Tipo', tipo: 'select', opcoes: ['geral', 'evento', 'nicho'] },
+      { nome: 'handle', rotulo: 'Handle', tipo: 'text' },
+      { nome: 'url', rotulo: 'URL', tipo: 'url', larga: true },
       { nome: 'tem_audiencia', rotulo: 'Tem audiência (guests)', tipo: 'bool' },
       { nome: 'observacoes', rotulo: 'Observações', tipo: 'textarea', larga: true },
     ],
@@ -124,7 +161,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitulo: 'Pautas de conteúdo, do sinal à aprovação no Core.',
     campoTitulo: 'tema',
     ordenar: '-created',
-    expandir: 'fontes',
+    expandir: 'fontes,canais',
     colunas: ['tema', 'categoria', 'lente', 'status', 'semana', 'criterios_ok'],
     filtros: ['status', 'categoria'],
     busca: ['tema', 'angulo', 'personagem', 'sinal_detalhe'],
@@ -138,6 +175,13 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { nome: 'expansao', rotulo: 'Expansão', tipo: 'textarea', larga: true },
       { nome: 'fontes', rotulo: 'Fontes', tipo: 'relacao', colecao: 'fontes' },
       { nome: 'criterios_ok', rotulo: 'Critérios OK (0 a 5)', tipo: 'numero' },
+      {
+        nome: 'canais',
+        rotulo: 'Canais',
+        tipo: 'relacao_multi',
+        colecao: 'canais',
+        rotuloRelacao: 'nome',
+      },
       {
         nome: 'sinal_origem',
         rotulo: 'Sinal de origem',
@@ -162,8 +206,8 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitulo: 'Artigos do pipeline, da pauta à publicação no Core.',
     campoTitulo: 'titulo',
     ordenar: '-created',
-    expandir: 'pauta',
-    colunas: ['titulo', 'categoria', 'formato', 'status', 'core_status', 'publicado_em'],
+    expandir: 'pauta,canais',
+    colunas: ['titulo', 'canais', 'categoria', 'formato', 'status', 'core_status', 'publicado_em'],
     filtros: ['status', 'categoria', 'core_status'],
     busca: ['titulo', 'tags', 'slug_proposto', 'autor'],
     campos: [
@@ -192,6 +236,27 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { nome: 'slug_proposto', rotulo: 'Slug proposto', tipo: 'text', obrigatorio: true },
       { nome: 'slug_core', rotulo: 'Slug no Core', tipo: 'text' },
       { nome: 'corpo', rotulo: 'Corpo', tipo: 'textarea', larga: true },
+      {
+        nome: 'corpo_blocos',
+        rotulo: 'Corpo em blocos (JSON: text / heading / quote / image / cta / video)',
+        tipo: 'textarea',
+        larga: true,
+        placeholder: '[{"type": "text", "text": "…"}]',
+      },
+      {
+        nome: 'canais',
+        rotulo: 'Canais',
+        tipo: 'relacao_multi',
+        colecao: 'canais',
+        rotuloRelacao: 'nome',
+      },
+      { nome: 'cta_tipo', rotulo: 'Tipo do CTA', tipo: 'text' },
+      {
+        nome: 'cta_chave',
+        rotulo: 'Chave do canal oficial do CTA (ex: concierge_contextual)',
+        tipo: 'text',
+      },
+      { nome: 'cta_destino', rotulo: 'Destino do CTA', tipo: 'url', larga: true },
       { nome: 'tempo_leitura', rotulo: 'Tempo de leitura (min)', tipo: 'numero' },
       { nome: 'evergreen', rotulo: 'Evergreen', tipo: 'bool' },
       { nome: 'patrocinado', rotulo: 'Patrocinado', tipo: 'bool' },
@@ -233,6 +298,13 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { nome: 'subtitulo', rotulo: 'Subtítulo', tipo: 'text' },
       { nome: 'meta_description', rotulo: 'Meta description', tipo: 'textarea', larga: true },
       { nome: 'corpo', rotulo: 'Corpo', tipo: 'textarea', larga: true },
+      {
+        nome: 'corpo_blocos',
+        rotulo: 'Corpo em blocos (JSON: text / heading / quote / image / cta / video)',
+        tipo: 'textarea',
+        larga: true,
+        placeholder: '[{"type": "text", "text": "…"}]',
+      },
       { nome: 'slug_localizado', rotulo: 'Slug localizado', tipo: 'text' },
       {
         nome: 'origem',
@@ -249,6 +321,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
       },
       { nome: 'ajustes', rotulo: 'Ajustes', tipo: 'textarea', larga: true },
       { nome: 'revisado_em', rotulo: 'Revisado em', tipo: 'data' },
+      { nome: 'publicado_em', rotulo: 'Publicado em', tipo: 'data' },
     ],
   },
   'auditoria-seo': {
@@ -286,12 +359,15 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitulo: 'Imagens e licenças dos artigos.',
     campoTitulo: 'url',
     ordenar: '-created',
-    expandir: 'artigo',
-    colunas: ['artigo', 'tipo', 'licenca', 'url', 'ia_gerada'],
+    expandir: 'artigo,canal,material',
+    colunas: ['artigo', 'canal', 'material', 'tipo', 'licenca', 'url', 'ia_gerada'],
     filtros: ['tipo', 'licenca'],
     busca: ['alt', 'legenda', 'credito'],
     campos: [
       { nome: 'artigo', rotulo: 'Artigo', tipo: 'relacao', colecao: 'artigos' },
+      { nome: 'canal', rotulo: 'Canal', tipo: 'relacao', colecao: 'canais', rotuloRelacao: 'nome' },
+      { nome: 'material', rotulo: 'Material', tipo: 'relacao', colecao: 'materiais' },
+      // rotuloRelacao ausente: materiais usa 'titulo' (default)
       { nome: 'url', rotulo: 'URL da imagem', tipo: 'url', obrigatorio: true, larga: true },
       { nome: 'tipo', rotulo: 'Tipo', tipo: 'select', opcoes: ['capa', 'corpo', 'cta', 'avatar'] },
       {
@@ -311,9 +387,108 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { nome: 'credito', rotulo: 'Crédito', tipo: 'text' },
       { nome: 'licenca_url', rotulo: 'URL da licença', tipo: 'url', larga: true },
       { nome: 'ia_gerada', rotulo: 'Gerada por IA', tipo: 'bool' },
+      { nome: 'hash_sha256', rotulo: 'Hash SHA-256', tipo: 'text' },
       { nome: 'ferramenta_ia', rotulo: 'Ferramenta de IA', tipo: 'text' },
       { nome: 'alt', rotulo: 'Texto alternativo', tipo: 'text', larga: true },
       { nome: 'legenda', rotulo: 'Legenda', tipo: 'text', larga: true },
+    ],
+  },
+  materiais: {
+    colecao: 'materiais',
+    titulo: 'Materiais',
+    subtitulo: 'Materiais de canal (WhatsApp e afins), do rascunho à publicação e aos números.',
+    campoTitulo: 'titulo',
+    ordenar: '-created',
+    expandir: 'canal,artigo',
+    colunas: ['titulo', 'canal', 'pilar', 'status', 'data_prevista', 'visualizacoes'],
+    filtros: ['status', 'estagio_funil'],
+    busca: ['titulo', 'codigo_rastreio', 'texto', 'observacoes'],
+    campos: [
+      { nome: 'titulo', rotulo: 'Título', tipo: 'text', obrigatorio: true },
+      { nome: 'canal', rotulo: 'Canal', tipo: 'relacao', colecao: 'canais', rotuloRelacao: 'nome' },
+      {
+        nome: 'pilar',
+        rotulo: 'Pilar',
+        tipo: 'text',
+        placeholder: 'Ex: D — Oportunidades selecionadas',
+      },
+      { nome: 'data_prevista', rotulo: 'Data prevista', tipo: 'data' },
+      {
+        nome: 'objetivo_aec',
+        rotulo: 'Objetivo (AEC)',
+        tipo: 'select',
+        opcoes: ['Atrair', 'Engajar', 'Converter'],
+      },
+      {
+        nome: 'estagio_funil',
+        rotulo: 'Estágio do funil',
+        tipo: 'select',
+        opcoes: ['Topo', 'Meio', 'Fundo', 'Fechamento'],
+      },
+      { nome: 'categorias', rotulo: 'Categorias', tipo: 'text', larga: true },
+      {
+        nome: 'destino_clique',
+        rotulo: 'Destino do clique',
+        tipo: 'select',
+        opcoes: ['Concierge', 'Platform', 'Afiliado', 'Nenhum'],
+      },
+      { nome: 'codigo_rastreio', rotulo: 'Código de rastreio', tipo: 'text' },
+      { nome: 'texto', rotulo: 'Texto', tipo: 'textarea', larga: true },
+      {
+        nome: 'status',
+        rotulo: 'Status',
+        tipo: 'select',
+        obrigatorio: true,
+        opcoes: ['rascunho', 'aprovado', 'publicado', 'descartado'],
+      },
+      {
+        nome: 'validacao',
+        rotulo: 'Validação',
+        tipo: 'select',
+        opcoes: ['confirmado', 'em análise', 'pendente'],
+      },
+      { nome: 'fonte', rotulo: 'Fonte', tipo: 'textarea', larga: true },
+      { nome: 'publicado_em', rotulo: 'Publicado em', tipo: 'data' },
+      { nome: 'visualizacoes', rotulo: 'Visualizações', tipo: 'numero' },
+      { nome: 'reacoes', rotulo: 'Reações', tipo: 'numero' },
+      { nome: 'cliques', rotulo: 'Cliques', tipo: 'numero' },
+      { nome: 'conversas_geradas', rotulo: 'Conversas geradas', tipo: 'numero' },
+      { nome: 'aprovado_por', rotulo: 'Aprovado por', tipo: 'text' },
+      { nome: 'aprovado_em', rotulo: 'Aprovado em', tipo: 'data' },
+      {
+        nome: 'pilar_gossip',
+        rotulo: 'Pilar editorial (Gossip)',
+        tipo: 'select',
+        opcoes: CATEGORIAS,
+      },
+      { nome: 'artigo', rotulo: 'Artigo', tipo: 'relacao', colecao: 'artigos' },
+      { nome: 'observacoes', rotulo: 'Observações', tipo: 'textarea', larga: true },
+    ],
+  },
+  metricas: {
+    colecao: 'metricas',
+    titulo: 'Métricas',
+    subtitulo: 'Números por material e dia: visualizações, reações, cliques e conversas.',
+    campoTitulo: 'material',
+    ordenar: '-data',
+    expandir: 'material,responsavel',
+    colunas: ['material', 'data', 'visualizacoes', 'cliques', 'conversas_geradas'],
+    filtros: [],
+    busca: ['observacoes'],
+    campos: [
+      {
+        nome: 'material',
+        rotulo: 'Material',
+        tipo: 'relacao',
+        colecao: 'materiais',
+        obrigatorio: true,
+      },
+      { nome: 'data', rotulo: 'Data', tipo: 'data', obrigatorio: true },
+      { nome: 'visualizacoes', rotulo: 'Visualizações', tipo: 'numero' },
+      { nome: 'reacoes', rotulo: 'Reações', tipo: 'numero' },
+      { nome: 'cliques', rotulo: 'Cliques', tipo: 'numero' },
+      { nome: 'conversas_geradas', rotulo: 'Conversas geradas', tipo: 'numero' },
+      { nome: 'observacoes', rotulo: 'Observações', tipo: 'textarea', larga: true },
     ],
   },
   glossario: {
@@ -333,7 +508,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
         rotulo: 'Tipo',
         tipo: 'select',
         obrigatorio: true,
-        opcoes: ['não-traduzir', 'canônico', 'proibido', 'título oficial'],
+        opcoes: ['não-traduzir', 'canônico', 'proibido', 'título oficial', 'pilar'],
       },
       { nome: 'equivalente', rotulo: 'Equivalente', tipo: 'text' },
       { nome: 'idioma', rotulo: 'Idioma', tipo: 'select', opcoes: LOCAIS },
@@ -400,6 +575,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { nome: 'score', rotulo: 'Score (0 a 100)', tipo: 'numero' },
       { nome: 'status', rotulo: 'Status', tipo: 'select', opcoes: ['pronto', 'pendente'] },
       { nome: 'bloqueios', rotulo: 'Bloqueios', tipo: 'textarea', larga: true },
+      { nome: 'executado_em', rotulo: 'Executado em', tipo: 'data' },
     ],
   },
 }

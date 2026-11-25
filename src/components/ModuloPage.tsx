@@ -86,7 +86,9 @@ function ValorCelula({
   if (campo?.tipo === 'multi') return <span>{(bruto as string[]).join(', ')}</span>
   if (campo?.tipo === 'relacao') {
     const expandido = registro.expand?.[col]
-    const rotulo = expandido ? (expandido.titulo ?? expandido.termo ?? expandido.id) : bruto
+    const rotulo = expandido
+      ? (expandido[campo.rotuloRelacao ?? 'titulo'] ?? expandido.termo ?? expandido.id)
+      : bruto
     return <span className="block max-w-[180px] truncate">{String(rotulo)}</span>
   }
   if (campo?.tipo === 'select') {
@@ -122,7 +124,7 @@ function FormRegistro({
   const [erro, setErro] = useState('')
 
   // Opções das relações usadas por este módulo (uma busca por coleção)
-  const relacoes = config.campos.filter((c) => c.tipo === 'relacao')
+  const relacoes = config.campos.filter((c) => c.tipo === 'relacao' || c.tipo === 'relacao_multi')
   const dadosRelacoes = useQuery({
     queryKey: ['relacoes', config.colecao],
     queryFn: async () => {
@@ -250,11 +252,37 @@ function FormRegistro({
                       <SelectContent>
                         {(dadosRelacoes.data?.[c.colecao!] || []).map((r: Any) => (
                           <SelectItem key={r.id} value={r.id}>
-                            {r.titulo ?? r.termo ?? r.id}
+                            {r[c.rotuloRelacao ?? 'titulo'] ?? r.termo ?? r.id}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
+                  ) : c.tipo === 'relacao_multi' ? (
+                    <div className="flex flex-wrap gap-1.5" role="group" aria-label={c.rotulo}>
+                      {(dadosRelacoes.data?.[c.colecao!] || []).map((r: Any) => {
+                        const rotuloR = r[c.rotuloRelacao ?? 'titulo'] ?? r.termo ?? r.id
+                        const ativos = (v as string[]) || []
+                        const ativo = ativos.includes(r.id)
+                        return (
+                          <button
+                            type="button"
+                            key={r.id}
+                            aria-pressed={ativo}
+                            onClick={() =>
+                              set(ativo ? ativos.filter((x) => x !== r.id) : [...ativos, r.id])
+                            }
+                            className={
+                              'rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 ' +
+                              (ativo
+                                ? 'border-red-600 bg-red-600 text-white'
+                                : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50')
+                            }
+                          >
+                            {rotuloR}
+                          </button>
+                        )
+                      })}
+                    </div>
                   ) : c.tipo === 'textarea' ? (
                     <Textarea
                       id={id}

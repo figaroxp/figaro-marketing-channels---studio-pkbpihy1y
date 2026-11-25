@@ -20,6 +20,7 @@ import Midias from './pages/Midias'
 import Glossario from './pages/Glossario'
 import Fontes from './pages/Fontes'
 import ProntidaoCore from './pages/ProntidaoCore'
+import Metricas from './pages/Metricas'
 import Calendario from './pages/Calendario'
 import Equipe from './pages/Equipe'
 
@@ -71,6 +72,7 @@ function RotasStudio() {
         <Route path="/glossario" element={<Glossario />} />
         <Route path="/fontes" element={<Fontes />} />
         <Route path="/prontidao-core" element={<ProntidaoCore />} />
+        <Route path="/metricas" element={<Metricas />} />
         <Route path="/calendario" element={<Calendario />} />
         <Route
           path="/equipe"
