@@ -3,18 +3,11 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/use-auth'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-
-const logo = (
-  <span className="text-3xl font-extrabold tracking-tight">
-    <span className="text-red-600">F</span>
-    <span className="text-foreground">igaro</span>
-    <span className="ml-1 align-super text-sm font-bold text-red-600">XP</span>
-  </span>
-)
+import { LOGO_FUNDO_CLARO } from '@/lib/branding'
 
 export default function LoginPage() {
   const { user, login, signup, loading } = useAuth()
@@ -54,8 +47,14 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-neutral-50 px-4">
       <div className="w-full max-w-md">
-        <div className="mb-8 flex flex-col items-center gap-1">
-          {logo}
+        <div className="mb-8 flex flex-col items-center gap-2">
+          <img
+            src={LOGO_FUNDO_CLARO}
+            alt="Figaro XP"
+            className="h-16 w-auto"
+            width={450}
+            height={120}
+          />
           <p className="text-sm text-muted-foreground">Central de Marketing · Studio de Canais</p>
         </div>
 

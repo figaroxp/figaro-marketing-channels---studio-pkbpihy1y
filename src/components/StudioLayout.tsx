@@ -3,6 +3,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
+import { ICON_F, LOGO_FUNDO_CLARO } from '@/lib/branding'
 import {
   LayoutDashboard,
   Radio,
@@ -46,16 +47,15 @@ export default function StudioLayout() {
   return (
     <div className="flex min-h-dvh bg-neutral-50">
       <aside className="sticky top-0 flex h-dvh w-64 shrink-0 flex-col border-r border-neutral-200 bg-white">
-        <div className="flex items-center gap-2 border-b border-neutral-200 px-5 py-4">
-          <span className="text-xl font-extrabold tracking-tight">
-            <span className="text-red-600">F</span>
-            <span className="text-foreground">igaro</span>
-            <span className="align-super text-[10px] font-bold text-red-600">XP</span>
-          </span>
-          <span className="text-xs leading-tight text-neutral-500">
-            <span className="block font-semibold text-neutral-800">Studio Canais</span>
-            Central de Marketing
-          </span>
+        <div className="flex items-center gap-3 border-b border-neutral-200 px-5 py-4">
+          <img
+            src={LOGO_FUNDO_CLARO}
+            alt="Figaro XP — Studio Canais"
+            className="h-8 w-auto shrink-0"
+            width={450}
+            height={120}
+          />
+          <span className="text-xs leading-tight text-neutral-500">Central de Marketing</span>
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Menu principal">
