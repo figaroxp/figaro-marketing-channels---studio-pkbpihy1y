@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { CheckCircle2, Pencil, Plus, Search, XCircle } from 'lucide-react'
@@ -250,11 +250,22 @@ function FormRegistro({
                         <SelectValue placeholder="Selecione" />
                       </SelectTrigger>
                       <SelectContent>
-                        {(dadosRelacoes.data?.[c.colecao!] || []).map((r: Any) => (
-                          <SelectItem key={r.id} value={r.id}>
-                            {r[c.rotuloRelacao ?? 'titulo'] ?? r.termo ?? r.id}
-                          </SelectItem>
-                        ))}
+                        {dadosRelacoes.isLoading ? (
+                          <div className="px-3 py-2 text-sm text-muted-foreground">
+                            Carregando opções…
+                          </div>
+                        ) : !(dadosRelacoes.data?.[c.colecao!] || []).length ? (
+                          <div className="px-3 py-2 text-sm text-muted-foreground">
+                            Nenhum registro em “{c.colecao}” ainda — cadastre um antes de preencher
+                            este campo.
+                          </div>
+                        ) : (
+                          (dadosRelacoes.data?.[c.colecao!] || []).map((r: Any) => (
+                            <SelectItem key={r.id} value={r.id}>
+                              {r[c.rotuloRelacao ?? 'titulo'] ?? r.termo ?? r.id}
+                            </SelectItem>
+                          ))
+                        )}
                       </SelectContent>
                     </Select>
                   ) : c.tipo === 'relacao_multi' ? (
@@ -329,9 +340,25 @@ function FormRegistro({
   )
 }
 
+/** Mensagem clara quando a chave do wrapper não existe em MODULOS — no lugar de
+ * um crash de runtime (tela branca). */
+function ConfigFaltando({ chave }: { chave: string }) {
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 py-8 lg:px-8">
+      <header className="mb-6">
+        <h1 className="text-3xl font-bold tracking-tight">Módulo indisponível</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          A configuração do módulo “{chave}” não foi encontrada. A chave usada pelo wrapper em{' '}
+          <code>src/pages</code> precisa existir em <code>MODULOS</code>, em{' '}
+          <code>src/lib/studio-schema.ts</code>.
+        </p>
+      </header>
+    </div>
+  )
+}
+
 /** Página de módulo CRUD: lista, filtros, busca, novo e editar (modal). */
-export default function ModuloPage({ chave }: { chave: string }) {
-  const config = MODULOS[chave]
+function PaginaModulo({ config }: { config: ModuloConfig }) {
   const [busca, setBusca] = useState('')
   const [filtros, setFiltros] = useState<Record<string, string>>({})
   const [aberto, setAberto] = useState(false)
@@ -532,6 +559,13 @@ export default function ModuloPage({ chave }: { chave: string }) {
       </Dialog>
     </div>
   )
+}
+
+/** Ponto de entrada: valida a chave contra MODULOS antes de montar os hooks. */
+export default function ModuloPage({ chave }: { chave: string }) {
+  const config = MODULOS[chave]
+  if (!config) return <ConfigFaltando chave={chave} />
+  return <PaginaModulo config={config} />
 }
 
 export { fmtData, fmtUrl }

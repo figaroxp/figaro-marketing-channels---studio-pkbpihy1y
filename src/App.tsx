@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from '@/components/ui/toaster'
 import { Toaster as Sonner } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import ErrorBoundary from '@/components/ErrorBoundary'
 import { useAuth } from '@/hooks/use-auth'
 import type { ReactNode } from 'react'
 import Dashboard from './pages/Dashboard'
@@ -90,13 +91,15 @@ function RotasStudio() {
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
-    <BrowserRouter>
-      <TooltipProvider>
-        <Toaster />
-        <Sonner />
-        <RotasStudio />
-      </TooltipProvider>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <TooltipProvider>
+          <Toaster />
+          <Sonner />
+          <RotasStudio />
+        </TooltipProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   </QueryClientProvider>
 )
 
