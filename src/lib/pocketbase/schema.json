@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-25T11:08:08.510Z",
+  "generatedAt": "2026-11-25T12:12:37.193Z",
   "collections": [
     {
       "name": "users",
@@ -216,8 +216,8 @@
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "update": "responsavel = @request.auth.id",
+        "delete": "responsavel = @request.auth.id"
       },
       "fields": [
         {
@@ -348,9 +348,16 @@
           "required": false,
           "system": false,
           "selectValues": ["LIVE", "NIGHTLIFE", "TOURISM", "TRAVEL", "GASTRONOMY", "BOTTEGA 15"]
+        },
+        {
+          "name": "responsavel",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
         }
       ],
-      "indexes": []
+      "indexes": ["CREATE INDEX `idx_materiais_responsavel` ON `materiais` (responsavel)"]
     },
     {
       "name": "ofertas",
@@ -445,9 +452,16 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "responsavel",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
         }
       ],
-      "indexes": []
+      "indexes": ["CREATE INDEX `idx_ofertas_responsavel` ON `ofertas` (responsavel)"]
     },
     {
       "name": "fontes",
@@ -543,8 +557,8 @@
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "update": "responsavel = @request.auth.id",
+        "delete": "responsavel = @request.auth.id"
       },
       "fields": [
         {
@@ -650,9 +664,16 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "responsavel",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
         }
       ],
-      "indexes": []
+      "indexes": ["CREATE INDEX `idx_pautas_responsavel` ON `pautas` (responsavel)"]
     },
     {
       "name": "artigos",
@@ -661,8 +682,8 @@
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "update": "responsavel = @request.auth.id",
+        "delete": "responsavel = @request.auth.id"
       },
       "fields": [
         {
@@ -834,9 +855,16 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "responsavel",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
         }
       ],
-      "indexes": []
+      "indexes": ["CREATE INDEX `idx_artigos_responsavel` ON `artigos` (responsavel)"]
     },
     {
       "name": "prontidao_core",
@@ -845,8 +873,8 @@
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "update": "responsavel = @request.auth.id",
+        "delete": "responsavel = @request.auth.id"
       },
       "fields": [
         {
@@ -960,9 +988,16 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "responsavel",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
         }
       ],
-      "indexes": []
+      "indexes": ["CREATE INDEX `idx_prontidao_core_responsavel` ON `prontidao_core` (responsavel)"]
     },
     {
       "name": "traducoes",
@@ -971,8 +1006,8 @@
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "update": "responsavel = @request.auth.id",
+        "delete": "responsavel = @request.auth.id"
       },
       "fields": [
         {
@@ -1058,9 +1093,16 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "responsavel",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
         }
       ],
-      "indexes": []
+      "indexes": ["CREATE INDEX `idx_traducoes_responsavel` ON `traducoes` (responsavel)"]
     },
     {
       "name": "auditoria_seo",
@@ -1069,8 +1111,8 @@
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "update": "responsavel = @request.auth.id",
+        "delete": "responsavel = @request.auth.id"
       },
       "fields": [
         {
@@ -1185,9 +1227,16 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "responsavel",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
         }
       ],
-      "indexes": []
+      "indexes": ["CREATE INDEX `idx_auditoria_seo_responsavel` ON `auditoria_seo` (responsavel)"]
     },
     {
       "name": "midias",
@@ -1196,8 +1245,8 @@
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "update": "responsavel = @request.auth.id",
+        "delete": "responsavel = @request.auth.id"
       },
       "fields": [
         {
@@ -1284,9 +1333,16 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "responsavel",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
         }
       ],
-      "indexes": []
+      "indexes": ["CREATE INDEX `idx_midias_responsavel` ON `midias` (responsavel)"]
     },
     {
       "name": "glossario",
