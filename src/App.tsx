@@ -21,6 +21,7 @@ import Glossario from './pages/Glossario'
 import Fontes from './pages/Fontes'
 import ProntidaoCore from './pages/ProntidaoCore'
 import Calendario from './pages/Calendario'
+import Equipe from './pages/Equipe'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -37,6 +38,13 @@ const queryClient = new QueryClient({
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   if (!user) return <Navigate to="/login" replace />
+  return <>{children}</>
+}
+
+// Módulo Equipe: só perfil admin entra; os demais voltam ao painel.
+function RequireAdmin({ children }: { children: ReactNode }) {
+  const { user } = useAuth()
+  if (!user?.isAdmin) return <Navigate to="/" replace />
   return <>{children}</>
 }
 
@@ -64,6 +72,14 @@ function RotasStudio() {
         <Route path="/fontes" element={<Fontes />} />
         <Route path="/prontidao-core" element={<ProntidaoCore />} />
         <Route path="/calendario" element={<Calendario />} />
+        <Route
+          path="/equipe"
+          element={
+            <RequireAdmin>
+              <Equipe />
+            </RequireAdmin>
+          }
+        />
       </Route>
       <Route path="*" element={user ? <NotFound /> : <Navigate to="/login" replace />} />
     </Routes>

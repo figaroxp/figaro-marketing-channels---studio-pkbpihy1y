@@ -18,6 +18,7 @@ import {
   Target,
   CalendarDays,
   LogOut,
+  Users,
 } from 'lucide-react'
 
 const itens = [
@@ -35,9 +36,13 @@ const itens = [
   { to: '/calendario', label: 'Calendário', icon: CalendarDays },
 ]
 
+// Itens visíveis só para perfil admin.
+const itensAdmin = [{ to: '/equipe', label: 'Equipe', icon: Users, end: false }]
+
 export default function StudioLayout() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const menu = user?.isAdmin ? [...itens, ...itensAdmin] : itens
 
   const sair = () => {
     logout()
@@ -59,7 +64,7 @@ export default function StudioLayout() {
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Menu principal">
-          {itens.map(({ to, label, icon: Icon, end }) => (
+          {menu.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
