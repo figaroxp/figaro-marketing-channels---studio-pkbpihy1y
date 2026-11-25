@@ -7,7 +7,7 @@
  * diferentes da proporção real da imagem).
  */
 import logoFundoEscuro from '@/assets/1-94d24.png'
-import logoFundoClaro from '@/assets/asset-174x-62807.png'
+import logoFundoClaro from '@/assets/asset-184x-91258.png'
 import iconeF from '@/assets/3-a9420.png'
 // O favicon em /public é servido por URL direta (/figaro-icon.png) para a aba do navegador;
 // é uma cópia do mesmo ícone F acima, ver index.html.
