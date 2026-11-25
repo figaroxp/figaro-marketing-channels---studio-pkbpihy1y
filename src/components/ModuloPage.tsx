@@ -1,0 +1,509 @@
+import { useMemo, useState, type FormEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { CheckCircle2, Pencil, Plus, Search, XCircle } from 'lucide-react'
+import pb from '@/lib/pocketbase/client'
+import { getErrorMessage } from '@/lib/pocketbase/errors'
+import { MODULOS, type Campo, type ModuloConfig } from '@/lib/studio-schema'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Switch } from '@/components/ui/switch'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+
+type Any = Record<string, any>
+
+const fmtData = (d?: string) => {
+  if (!d) return '—'
+  const m = String(d).match(/^(\d{4})-(\d{2})-(\d{2})/)
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '—'
+}
+
+const fmtUrl = (u?: string) => {
+  if (!u) return '—'
+  try {
+    const parsed = new URL(u)
+    return parsed.host + parsed.pathname.slice(0, 24)
+  } catch {
+    return u.slice(0, 32)
+  }
+}
+
+/** Renderiza o valor de uma coluna da lista conforme o campo. */
+function ValorCelula({
+  config,
+  col,
+  registro,
+}: {
+  config: ModuloConfig
+  col: string
+  registro: Any
+}) {
+  const campo = config.campos.find((c) => c.nome === col)
+  const bruto = registro[col]
+
+  if (bruto === undefined || bruto === null || bruto === '') return <span>—</span>
+
+  if (campo?.tipo === 'bool') {
+    return bruto ? (
+      <span className="inline-flex items-center gap-1 text-green-700">
+        <CheckCircle2 className="h-4 w-4" aria-hidden /> Sim
+      </span>
+    ) : (
+      <span className="inline-flex items-center gap-1 text-neutral-400">
+        <XCircle className="h-4 w-4" aria-hidden /> Não
+      </span>
+    )
+  }
+  if (campo?.tipo === 'data') return <span className="whitespace-nowrap">{fmtData(bruto)}</span>
+  if (campo?.tipo === 'url') return <span className="truncate">{fmtUrl(bruto)}</span>
+  if (campo?.tipo === 'numero') return <span className="tabular-nums">{bruto}</span>
+  if (campo?.tipo === 'multi') return <span>{(bruto as string[]).join(', ')}</span>
+  if (campo?.tipo === 'relacao') {
+    const expandido = registro.expand?.[col]
+    const rotulo = expandido ? (expandido.titulo ?? expandido.termo ?? expandido.id) : bruto
+    return <span className="block max-w-[180px] truncate">{String(rotulo)}</span>
+  }
+  if (campo?.tipo === 'select') {
+    return (
+      <Badge variant="outline" className="whitespace-nowrap border-red-200 bg-red-50 text-red-700">
+        {bruto}
+      </Badge>
+    )
+  }
+  return <span className="block max-w-[260px] truncate">{String(bruto)}</span>
+}
+
+/** Formulário de criar/editar a partir da configuração declarativa. */
+function FormRegistro({
+  config,
+  registro,
+  onFechar,
+}: {
+  config: ModuloConfig
+  registro: Any | null
+  onFechar: () => void
+}) {
+  const qc = useQueryClient()
+  const editando = !!registro
+  const [valores, setValores] = useState<Any>(() => {
+    const inicial: Any = {}
+    for (const c of config.campos) {
+      inicial[c.nome] =
+        registro?.[c.nome] ?? (c.tipo === 'multi' ? [] : c.tipo === 'bool' ? false : '')
+    }
+    return inicial
+  })
+  const [erro, setErro] = useState('')
+
+  // Opções das relações usadas por este módulo (uma busca por coleção)
+  const relacoes = config.campos.filter((c) => c.tipo === 'relacao')
+  const dadosRelacoes = useQuery({
+    queryKey: ['relacoes', config.colecao],
+    queryFn: async () => {
+      const mapa: Record<string, Any[]> = {}
+      for (const r of relacoes) {
+        mapa[r.colecao!] = (await pb
+          .collection(r.colecao!)
+          .getFullList({ sort: '-created' })) as unknown as Any[]
+      }
+      return mapa
+    },
+    enabled: relacoes.length > 0,
+  })
+
+  const salvar = useMutation({
+    mutationFn: async () => {
+      const payload: Any = {}
+      for (const c of config.campos) {
+        const v = valores[c.nome]
+        if (c.tipo === 'numero') payload[c.nome] = v === '' || v === null ? null : Number(v)
+        else if (c.tipo === 'multi') payload[c.nome] = v || []
+        else payload[c.nome] = v === '' ? '' : v
+      }
+      if (editando) await pb.collection(config.colecao).update(registro!.id, payload)
+      else await pb.collection(config.colecao).create(payload)
+    },
+    onSuccess: () => {
+      toast.success(editando ? 'Registro atualizado.' : 'Registro criado.')
+      qc.invalidateQueries({ queryKey: ['modulo'] })
+      qc.invalidateQueries({ queryKey: ['relacoes'] })
+      qc.invalidateQueries({ queryKey: ['dashboard'] })
+      onFechar()
+    },
+    onError: (e) => setErro(getErrorMessage(e)),
+  })
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    salvar.mutate()
+  }
+
+  const inputId = (nome: string) => `campo-${config.colecao}-${nome}`
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-4" noValidate>
+      {erro && (
+        <p
+          role="alert"
+          className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+        >
+          {erro}
+        </p>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        {config.campos.map((c) => {
+          const id = inputId(c.nome)
+          const v = valores[c.nome]
+          const set = (novo: unknown) => setValores((a: Any) => ({ ...a, [c.nome]: novo }))
+          const larga = c.larga || c.tipo === 'textarea'
+          return (
+            <div key={c.nome} className={larga ? 'sm:col-span-2' : ''}>
+              {c.tipo === 'bool' ? (
+                <div className="flex items-center justify-between rounded-lg border px-3 py-2.5">
+                  <Label htmlFor={id} className="font-normal">
+                    {c.rotulo}
+                  </Label>
+                  <Switch id={id} checked={!!v} onCheckedChange={set} />
+                </div>
+              ) : (
+                <>
+                  <Label htmlFor={id} className="mb-1.5 block">
+                    {c.rotulo}
+                    {c.obrigatorio && (
+                      <span className="ml-0.5 text-red-600" aria-hidden>
+                        *
+                      </span>
+                    )}
+                  </Label>
+                  {c.tipo === 'select' ? (
+                    <Select value={(v as string) || undefined} onValueChange={set}>
+                      <SelectTrigger id={id} className="w-full">
+                        <SelectValue placeholder="Selecione" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(c.opcoes || []).map((op) => (
+                          <SelectItem key={op} value={op}>
+                            {op}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : c.tipo === 'multi' ? (
+                    <div className="flex flex-wrap gap-1.5" role="group" aria-label={c.rotulo}>
+                      {(c.opcoes || []).map((op) => {
+                        const ativo = ((v as string[]) || []).includes(op)
+                        return (
+                          <button
+                            type="button"
+                            key={op}
+                            aria-pressed={ativo}
+                            onClick={() =>
+                              set(
+                                ativo
+                                  ? (v as string[]).filter((x) => x !== op)
+                                  : [...((v as string[]) || []), op],
+                              )
+                            }
+                            className={
+                              'rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 ' +
+                              (ativo
+                                ? 'border-red-600 bg-red-600 text-white'
+                                : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50')
+                            }
+                          >
+                            {op}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  ) : c.tipo === 'relacao' ? (
+                    <Select value={(v as string) || undefined} onValueChange={set}>
+                      <SelectTrigger id={id} className="w-full">
+                        <SelectValue placeholder="Selecione" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(dadosRelacoes.data?.[c.colecao!] || []).map((r: Any) => (
+                          <SelectItem key={r.id} value={r.id}>
+                            {r.titulo ?? r.termo ?? r.id}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : c.tipo === 'textarea' ? (
+                    <Textarea
+                      id={id}
+                      value={(v as string) || ''}
+                      onChange={(e) => set(e.target.value)}
+                      rows={3}
+                    />
+                  ) : (
+                    <Input
+                      id={id}
+                      type={
+                        c.tipo === 'numero'
+                          ? 'number'
+                          : c.tipo === 'data'
+                            ? 'date'
+                            : c.tipo === 'url'
+                              ? 'url'
+                              : 'text'
+                      }
+                      value={(v as string) ?? ''}
+                      onChange={(e) => set(e.target.value)}
+                      placeholder={c.placeholder}
+                    />
+                  )}
+                </>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onFechar}>
+          Cancelar
+        </Button>
+        <Button
+          type="submit"
+          disabled={salvar.isPending}
+          className="bg-red-600 text-white hover:bg-red-700"
+        >
+          {salvar.isPending ? 'Salvando…' : 'Salvar'}
+        </Button>
+      </DialogFooter>
+    </form>
+  )
+}
+
+/** Página de módulo CRUD: lista, filtros, busca, novo e editar (modal). */
+export default function ModuloPage({ chave }: { chave: string }) {
+  const config = MODULOS[chave]
+  const [busca, setBusca] = useState('')
+  const [filtros, setFiltros] = useState<Record<string, string>>({})
+  const [aberto, setAberto] = useState(false)
+  const [editando, setEditando] = useState<Any | null>(null)
+
+  const lista = useQuery({
+    queryKey: ['modulo', config.colecao],
+    queryFn: () =>
+      pb
+        .collection(config.colecao)
+        .getFullList({ sort: config.ordenar, expand: config.expandir }) as unknown as Promise<
+        Any[]
+      >,
+  })
+
+  const registros = useMemo(() => {
+    let rs = lista.data || []
+    for (const [campo, valor] of Object.entries(filtros)) {
+      if (valor) rs = rs.filter((r) => r[campo] === valor)
+    }
+    if (busca.trim()) {
+      const t = busca.toLowerCase()
+      rs = rs.filter((r) =>
+        config.busca.some((c) =>
+          String(r[c] ?? '')
+            .toLowerCase()
+            .includes(t),
+        ),
+      )
+    }
+    return rs
+  }, [lista.data, filtros, busca, config])
+
+  const opcoesFiltro = useMemo(() => {
+    const mapa: Record<string, string[]> = {}
+    for (const f of config.filtros) {
+      mapa[f] = config.campos.find((c) => c.nome === f)?.opcoes || []
+    }
+    return mapa
+  }, [config])
+
+  const rotuloColuna = (col: string) =>
+    config.campos.find((c) => c.nome === col)?.rotulo ?? col.replace(/_/g, ' ')
+
+  const temFiltrosAtivos = Object.values(filtros).some(Boolean) || busca.trim() !== ''
+
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 py-8 lg:px-8">
+      <header className="mb-6">
+        <h1 className="text-3xl font-bold tracking-tight">{config.titulo}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{config.subtitulo}</p>
+      </header>
+
+      <Card className="border-neutral-200 shadow-sm">
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[200px] flex-1">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-neutral-400" aria-hidden />
+              <Input
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+                placeholder={`Buscar em ${config.titulo.toLowerCase()}…`}
+                className="pl-8"
+                aria-label={`Buscar em ${config.titulo}`}
+              />
+            </div>
+            {config.filtros.map((f) => (
+              <Select
+                key={f}
+                value={filtros[f] || 'todos'}
+                onValueChange={(v) => setFiltros((p) => ({ ...p, [f]: v === 'todos' ? '' : v }))}
+              >
+                <SelectTrigger className="w-[150px]" aria-label={`Filtrar por ${rotuloColuna(f)}`}>
+                  <SelectValue placeholder={rotuloColuna(f)} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="todos">Todos</SelectItem>
+                  {(opcoesFiltro[f] || []).map((op) => (
+                    <SelectItem key={op} value={op}>
+                      {op}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ))}
+            {temFiltrosAtivos && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setBusca('')
+                  setFiltros({})
+                }}
+              >
+                Limpar
+              </Button>
+            )}
+            <Button
+              onClick={() => {
+                setEditando(null)
+                setAberto(true)
+              }}
+              className="ml-auto bg-red-600 text-white hover:bg-red-700"
+            >
+              <Plus className="mr-1.5 h-4 w-4" aria-hidden />
+              Novo
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {lista.isLoading ? (
+            <p className="py-10 text-center text-sm text-muted-foreground">Carregando…</p>
+          ) : !registros.length ? (
+            <div className="py-14 text-center">
+              <p className="text-sm font-medium text-neutral-700">Nenhum registro ainda</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {temFiltrosAtivos
+                  ? 'Nada corresponde aos filtros ativos — limpe a busca ou os filtros.'
+                  : 'Crie o primeiro registro com o botão “Novo” acima.'}
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    {config.colunas.map((col) => (
+                      <TableHead key={col} className="whitespace-nowrap">
+                        {rotuloColuna(col)}
+                      </TableHead>
+                    ))}
+                    <TableHead className="w-12">
+                      <span className="sr-only">Ações</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {registros.map((r) => (
+                    <TableRow key={r.id} className="odd:bg-red-50/40">
+                      {config.colunas.map((col) => (
+                        <TableCell key={col} className="text-sm">
+                          <ValorCelula config={config} col={col} registro={r} />
+                        </TableCell>
+                      ))}
+                      <TableCell>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="border-red-600 text-red-600 hover:bg-red-50 hover:text-red-700"
+                          onClick={() => {
+                            setEditando(r)
+                            setAberto(true)
+                          }}
+                        >
+                          <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden />
+                          Abrir
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Dialog
+        open={aberto}
+        onOpenChange={(o) => {
+          setAberto(o)
+          if (!o) setEditando(null)
+        }}
+      >
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              {editando
+                ? `Editar ${config.titulo.toLowerCase()}`
+                : `Novo em ${config.titulo.toLowerCase()}`}
+            </DialogTitle>
+            <DialogDescription>
+              {editando
+                ? 'Altere os campos e salve para atualizar o registro.'
+                : 'Preencha os campos para criar o registro.'}
+            </DialogDescription>
+          </DialogHeader>
+          <FormRegistro
+            key={editando?.id ?? 'novo'}
+            config={config}
+            registro={editando}
+            onFechar={() => {
+              setAberto(false)
+              setEditando(null)
+            }}
+          />
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+export { fmtData, fmtUrl }
