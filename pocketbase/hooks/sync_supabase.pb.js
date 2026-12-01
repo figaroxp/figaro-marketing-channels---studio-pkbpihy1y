@@ -23,6 +23,9 @@
 //
 // NOTA (JSVM do PocketBase): callbacks rodam em pool separado — TODA a lógica
 // vive inline dentro de cada callback, sem funções de nível superior.
+
+// É o ÚNICO hook de sync do projeto (consolidado da rodada 0.0.17 — a antiga
+// cópia sync_supabase_v2.pb.js não existe mais nesta árvore).
 ///
 
 // ---------- gatilho de atualização (materiais + artigos) ----------
