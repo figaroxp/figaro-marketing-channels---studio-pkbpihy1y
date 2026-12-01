@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-25T14:19:43.272Z",
+  "generatedAt": "2026-12-01T11:49:15.407Z",
   "collections": [
     {
       "name": "users",
@@ -424,9 +424,30 @@
           "type": "text",
           "required": false,
           "system": false
+        },
+        {
+          "name": "idempotency_key",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "sync_pending",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "synced_at",
+          "type": "date",
+          "required": false,
+          "system": false
         }
       ],
-      "indexes": ["CREATE INDEX `idx_materiais_responsavel` ON `materiais` (responsavel)"]
+      "indexes": [
+        "CREATE INDEX `idx_materiais_responsavel` ON `materiais` (responsavel)",
+        "CREATE UNIQUE INDEX `idx_materiais_idempotency_key` ON `materiais` (idempotency_key)"
+      ]
     },
     {
       "name": "ofertas",
@@ -969,11 +990,42 @@
           "type": "url",
           "required": false,
           "system": false
+        },
+        {
+          "name": "idempotency_key",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "sync_pending",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "synced_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "skill",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "prompt_version",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
         "CREATE INDEX `idx_artigos_responsavel` ON `artigos` (responsavel)",
-        "CREATE UNIQUE INDEX `idx_artigos_slug_proposto` ON `artigos` (slug_proposto)"
+        "CREATE UNIQUE INDEX `idx_artigos_slug_proposto` ON `artigos` (slug_proposto)",
+        "CREATE UNIQUE INDEX `idx_artigos_idempotency_key` ON `artigos` (idempotency_key)"
       ]
     },
     {
@@ -1225,6 +1277,18 @@
         },
         {
           "name": "publicado_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "sync_pending",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "synced_at",
           "type": "date",
           "required": false,
           "system": false

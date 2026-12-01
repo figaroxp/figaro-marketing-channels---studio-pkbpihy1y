@@ -25,6 +25,8 @@ export interface Campo {
   larga?: boolean
   /** exibido no lugar do id na coluna/formulário de relação (ex: canais → nome) */
   rotuloRelacao?: string
+  /** campo de sistema: aparece na lista, não entra no formulário (ex: sync_pending) */
+  sistema?: boolean
 }
 
 export interface ModuloConfig {
@@ -400,7 +402,15 @@ export const MODULOS: Record<string, ModuloConfig> = {
     campoTitulo: 'titulo',
     ordenar: '-created',
     expandir: 'canal,artigo',
-    colunas: ['titulo', 'canal', 'pilar', 'status', 'data_prevista', 'visualizacoes'],
+    colunas: [
+      'titulo',
+      'canal',
+      'pilar',
+      'status',
+      'sync_pending',
+      'data_prevista',
+      'visualizacoes',
+    ],
     filtros: ['status', 'estagio_funil'],
     busca: ['titulo', 'codigo_rastreio', 'texto', 'observacoes'],
     campos: [
@@ -453,6 +463,13 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { nome: 'reacoes', rotulo: 'Reações', tipo: 'numero' },
       { nome: 'cliques', rotulo: 'Cliques', tipo: 'numero' },
       { nome: 'conversas_geradas', rotulo: 'Conversas geradas', tipo: 'numero' },
+      {
+        nome: 'sync_pending',
+        rotulo: 'Sync',
+        tipo: 'bool',
+        // campo de sistema: não entra no formulário de criar/editar
+        sistema: true,
+      },
       { nome: 'aprovado_por', rotulo: 'Aprovado por', tipo: 'text' },
       { nome: 'aprovado_em', rotulo: 'Aprovado em', tipo: 'data' },
       {

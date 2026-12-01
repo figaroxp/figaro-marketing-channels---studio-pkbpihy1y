@@ -67,6 +67,25 @@ function ValorCelula({
   const campo = config.campos.find((c) => c.nome === col)
   const bruto = registro[col]
 
+  // Indicador discreto de sync (buffer de rascunho → Supabase via Worker).
+  if (col === 'sync_pending') {
+    return bruto ? (
+      <Badge
+        variant="outline"
+        className="whitespace-nowrap border-amber-300 bg-amber-50 text-amber-800"
+      >
+        Pendente de sync
+      </Badge>
+    ) : (
+      <Badge
+        variant="outline"
+        className="whitespace-nowrap border-green-200 bg-green-50 text-green-700"
+      >
+        Sincronizado
+      </Badge>
+    )
+  }
+
   if (bruto === undefined || bruto === null || bruto === '') return <span>—</span>
 
   if (campo?.tipo === 'bool') {
@@ -143,6 +162,7 @@ function FormRegistro({
     mutationFn: async () => {
       const payload: Any = {}
       for (const c of config.campos) {
+        if (c.sistema) continue // campos de sistema (ex: sync_pending) nunca vão no form
         const v = valores[c.nome]
         if (c.tipo === 'numero') payload[c.nome] = v === '' || v === null ? null : Number(v)
         else if (c.tipo === 'multi') payload[c.nome] = v || []
@@ -179,150 +199,152 @@ function FormRegistro({
         </p>
       )}
       <div className="grid gap-4 sm:grid-cols-2">
-        {config.campos.map((c) => {
-          const id = inputId(c.nome)
-          const v = valores[c.nome]
-          const set = (novo: unknown) => setValores((a: Any) => ({ ...a, [c.nome]: novo }))
-          const larga = c.larga || c.tipo === 'textarea'
-          return (
-            <div key={c.nome} className={larga ? 'sm:col-span-2' : ''}>
-              {c.tipo === 'bool' ? (
-                <div className="flex items-center justify-between rounded-lg border px-3 py-2.5">
-                  <Label htmlFor={id} className="font-normal">
-                    {c.rotulo}
-                  </Label>
-                  <Switch id={id} checked={!!v} onCheckedChange={set} />
-                </div>
-              ) : (
-                <>
-                  <Label htmlFor={id} className="mb-1.5 block">
-                    {c.rotulo}
-                    {c.obrigatorio && (
-                      <span className="ml-0.5 text-red-600" aria-hidden>
-                        *
-                      </span>
-                    )}
-                  </Label>
-                  {c.tipo === 'select' ? (
-                    <Select value={(v as string) || undefined} onValueChange={set}>
-                      <SelectTrigger id={id} className="w-full">
-                        <SelectValue placeholder="Selecione" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {(c.opcoes || []).map((op) => (
-                          <SelectItem key={op} value={op}>
-                            {op}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : c.tipo === 'multi' ? (
-                    <div className="flex flex-wrap gap-1.5" role="group" aria-label={c.rotulo}>
-                      {(c.opcoes || []).map((op) => {
-                        const ativo = ((v as string[]) || []).includes(op)
-                        return (
-                          <button
-                            type="button"
-                            key={op}
-                            aria-pressed={ativo}
-                            onClick={() =>
-                              set(
-                                ativo
-                                  ? (v as string[]).filter((x) => x !== op)
-                                  : [...((v as string[]) || []), op],
-                              )
-                            }
-                            className={
-                              'rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 ' +
-                              (ativo
-                                ? 'border-red-600 bg-red-600 text-white'
-                                : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50')
-                            }
-                          >
-                            {op}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  ) : c.tipo === 'relacao' ? (
-                    <Select value={(v as string) || undefined} onValueChange={set}>
-                      <SelectTrigger id={id} className="w-full">
-                        <SelectValue placeholder="Selecione" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {dadosRelacoes.isLoading ? (
-                          <div className="px-3 py-2 text-sm text-muted-foreground">
-                            Carregando opções…
-                          </div>
-                        ) : !(dadosRelacoes.data?.[c.colecao!] || []).length ? (
-                          <div className="px-3 py-2 text-sm text-muted-foreground">
-                            Nenhum registro em “{c.colecao}” ainda — cadastre um antes de preencher
-                            este campo.
-                          </div>
-                        ) : (
-                          (dadosRelacoes.data?.[c.colecao!] || []).map((r: Any) => (
-                            <SelectItem key={r.id} value={r.id}>
-                              {r[c.rotuloRelacao ?? 'titulo'] ?? r.termo ?? r.id}
+        {config.campos
+          .filter((c) => !c.sistema)
+          .map((c) => {
+            const id = inputId(c.nome)
+            const v = valores[c.nome]
+            const set = (novo: unknown) => setValores((a: Any) => ({ ...a, [c.nome]: novo }))
+            const larga = c.larga || c.tipo === 'textarea'
+            return (
+              <div key={c.nome} className={larga ? 'sm:col-span-2' : ''}>
+                {c.tipo === 'bool' ? (
+                  <div className="flex items-center justify-between rounded-lg border px-3 py-2.5">
+                    <Label htmlFor={id} className="font-normal">
+                      {c.rotulo}
+                    </Label>
+                    <Switch id={id} checked={!!v} onCheckedChange={set} />
+                  </div>
+                ) : (
+                  <>
+                    <Label htmlFor={id} className="mb-1.5 block">
+                      {c.rotulo}
+                      {c.obrigatorio && (
+                        <span className="ml-0.5 text-red-600" aria-hidden>
+                          *
+                        </span>
+                      )}
+                    </Label>
+                    {c.tipo === 'select' ? (
+                      <Select value={(v as string) || undefined} onValueChange={set}>
+                        <SelectTrigger id={id} className="w-full">
+                          <SelectValue placeholder="Selecione" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {(c.opcoes || []).map((op) => (
+                            <SelectItem key={op} value={op}>
+                              {op}
                             </SelectItem>
-                          ))
-                        )}
-                      </SelectContent>
-                    </Select>
-                  ) : c.tipo === 'relacao_multi' ? (
-                    <div className="flex flex-wrap gap-1.5" role="group" aria-label={c.rotulo}>
-                      {(dadosRelacoes.data?.[c.colecao!] || []).map((r: Any) => {
-                        const rotuloR = r[c.rotuloRelacao ?? 'titulo'] ?? r.termo ?? r.id
-                        const ativos = (v as string[]) || []
-                        const ativo = ativos.includes(r.id)
-                        return (
-                          <button
-                            type="button"
-                            key={r.id}
-                            aria-pressed={ativo}
-                            onClick={() =>
-                              set(ativo ? ativos.filter((x) => x !== r.id) : [...ativos, r.id])
-                            }
-                            className={
-                              'rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 ' +
-                              (ativo
-                                ? 'border-red-600 bg-red-600 text-white'
-                                : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50')
-                            }
-                          >
-                            {rotuloR}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  ) : c.tipo === 'textarea' ? (
-                    <Textarea
-                      id={id}
-                      value={(v as string) || ''}
-                      onChange={(e) => set(e.target.value)}
-                      rows={3}
-                    />
-                  ) : (
-                    <Input
-                      id={id}
-                      type={
-                        c.tipo === 'numero'
-                          ? 'number'
-                          : c.tipo === 'data'
-                            ? 'date'
-                            : c.tipo === 'url'
-                              ? 'url'
-                              : 'text'
-                      }
-                      value={(v as string) ?? ''}
-                      onChange={(e) => set(e.target.value)}
-                      placeholder={c.placeholder}
-                    />
-                  )}
-                </>
-              )}
-            </div>
-          )
-        })}
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : c.tipo === 'multi' ? (
+                      <div className="flex flex-wrap gap-1.5" role="group" aria-label={c.rotulo}>
+                        {(c.opcoes || []).map((op) => {
+                          const ativo = ((v as string[]) || []).includes(op)
+                          return (
+                            <button
+                              type="button"
+                              key={op}
+                              aria-pressed={ativo}
+                              onClick={() =>
+                                set(
+                                  ativo
+                                    ? (v as string[]).filter((x) => x !== op)
+                                    : [...((v as string[]) || []), op],
+                                )
+                              }
+                              className={
+                                'rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 ' +
+                                (ativo
+                                  ? 'border-red-600 bg-red-600 text-white'
+                                  : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50')
+                              }
+                            >
+                              {op}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    ) : c.tipo === 'relacao' ? (
+                      <Select value={(v as string) || undefined} onValueChange={set}>
+                        <SelectTrigger id={id} className="w-full">
+                          <SelectValue placeholder="Selecione" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {dadosRelacoes.isLoading ? (
+                            <div className="px-3 py-2 text-sm text-muted-foreground">
+                              Carregando opções…
+                            </div>
+                          ) : !(dadosRelacoes.data?.[c.colecao!] || []).length ? (
+                            <div className="px-3 py-2 text-sm text-muted-foreground">
+                              Nenhum registro em “{c.colecao}” ainda — cadastre um antes de
+                              preencher este campo.
+                            </div>
+                          ) : (
+                            (dadosRelacoes.data?.[c.colecao!] || []).map((r: Any) => (
+                              <SelectItem key={r.id} value={r.id}>
+                                {r[c.rotuloRelacao ?? 'titulo'] ?? r.termo ?? r.id}
+                              </SelectItem>
+                            ))
+                          )}
+                        </SelectContent>
+                      </Select>
+                    ) : c.tipo === 'relacao_multi' ? (
+                      <div className="flex flex-wrap gap-1.5" role="group" aria-label={c.rotulo}>
+                        {(dadosRelacoes.data?.[c.colecao!] || []).map((r: Any) => {
+                          const rotuloR = r[c.rotuloRelacao ?? 'titulo'] ?? r.termo ?? r.id
+                          const ativos = (v as string[]) || []
+                          const ativo = ativos.includes(r.id)
+                          return (
+                            <button
+                              type="button"
+                              key={r.id}
+                              aria-pressed={ativo}
+                              onClick={() =>
+                                set(ativo ? ativos.filter((x) => x !== r.id) : [...ativos, r.id])
+                              }
+                              className={
+                                'rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 ' +
+                                (ativo
+                                  ? 'border-red-600 bg-red-600 text-white'
+                                  : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50')
+                              }
+                            >
+                              {rotuloR}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    ) : c.tipo === 'textarea' ? (
+                      <Textarea
+                        id={id}
+                        value={(v as string) || ''}
+                        onChange={(e) => set(e.target.value)}
+                        rows={3}
+                      />
+                    ) : (
+                      <Input
+                        id={id}
+                        type={
+                          c.tipo === 'numero'
+                            ? 'number'
+                            : c.tipo === 'data'
+                              ? 'date'
+                              : c.tipo === 'url'
+                                ? 'url'
+                                : 'text'
+                        }
+                        value={(v as string) ?? ''}
+                        onChange={(e) => set(e.target.value)}
+                        placeholder={c.placeholder}
+                      />
+                    )}
+                  </>
+                )}
+              </div>
+            )
+          })}
       </div>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onFechar}>
