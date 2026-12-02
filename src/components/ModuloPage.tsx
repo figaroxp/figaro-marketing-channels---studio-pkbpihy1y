@@ -5,6 +5,7 @@ import { CheckCircle2, Pencil, Plus, Search, XCircle } from 'lucide-react'
 import pb from '@/lib/pocketbase/client'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { MODULOS, type Campo, type ModuloConfig } from '@/lib/studio-schema'
+import { CategoriasSelect } from '@/components/CategoriasSelect'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -88,6 +89,26 @@ function ValorCelula({
 
   if (bruto === undefined || bruto === null || bruto === '') return <span>—</span>
 
+  if (campo?.tipo === 'categorias_multi') {
+    const ids: string[] = bruto || []
+    const nos = ((registro.expand?.categorias as Any[] | undefined) || []).filter((c) =>
+      ids.includes(c.id),
+    )
+    if (!nos.length) return <span>—</span>
+    return (
+      <div className="flex max-w-[280px] flex-wrap gap-1">
+        {nos.map((c) => (
+          <Badge
+            key={c.id}
+            variant="outline"
+            className="whitespace-nowrap border-neutral-200 bg-neutral-50 font-normal text-neutral-700"
+          >
+            {c.rotulo_pt}
+          </Badge>
+        ))}
+      </div>
+    )
+  }
   if (campo?.tipo === 'bool') {
     return bruto ? (
       <span className="inline-flex items-center gap-1 text-green-700">
@@ -136,7 +157,8 @@ function FormRegistro({
     const inicial: Any = {}
     for (const c of config.campos) {
       inicial[c.nome] =
-        registro?.[c.nome] ?? (c.tipo === 'multi' ? [] : c.tipo === 'bool' ? false : '')
+        registro?.[c.nome] ??
+        (c.tipo === 'multi' || c.tipo === 'categorias_multi' ? [] : c.tipo === 'bool' ? false : '')
     }
     return inicial
   })
@@ -165,7 +187,7 @@ function FormRegistro({
         if (c.sistema) continue // campos de sistema (ex: sync_pending) nunca vão no form
         const v = valores[c.nome]
         if (c.tipo === 'numero') payload[c.nome] = v === '' || v === null ? null : Number(v)
-        else if (c.tipo === 'multi') payload[c.nome] = v || []
+        else if (c.tipo === 'multi' || c.tipo === 'categorias_multi') payload[c.nome] = v || []
         else payload[c.nome] = v === '' ? '' : v
       }
       if (editando) await pb.collection(config.colecao).update(registro!.id, payload)
@@ -266,6 +288,8 @@ function FormRegistro({
                           )
                         })}
                       </div>
+                    ) : c.tipo === 'categorias_multi' ? (
+                      <CategoriasSelect value={(v as string[]) || []} onChange={set} />
                     ) : c.tipo === 'relacao' ? (
                       <Select value={(v as string) || undefined} onValueChange={set}>
                         <SelectTrigger id={id} className="w-full">

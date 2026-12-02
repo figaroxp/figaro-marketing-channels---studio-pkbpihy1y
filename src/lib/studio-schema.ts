@@ -10,6 +10,7 @@ export type CampoTipo =
   | 'multi'
   | 'relacao'
   | 'relacao_multi'
+  | 'categorias_multi'
   | 'bool'
 
 export interface Campo {
@@ -120,7 +121,8 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitulo: 'Registro das decisões que orientam o conteúdo e a operação.',
     campoTitulo: 'titulo',
     ordenar: '-data',
-    colunas: ['data', 'tema', 'titulo', 'status'],
+    expandir: 'categorias',
+    colunas: ['data', 'tema', 'titulo', 'categorias', 'status'],
     filtros: ['tema', 'status'],
     busca: ['titulo', 'decisao', 'motivo'],
     campos: [
@@ -149,6 +151,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { nome: 'decisao', rotulo: 'Decisão', tipo: 'textarea', obrigatorio: true, larga: true },
       { nome: 'motivo', rotulo: 'Motivo', tipo: 'textarea', larga: true },
       { nome: 'alternativas', rotulo: 'Alternativas descartadas', tipo: 'textarea', larga: true },
+      { nome: 'categorias', rotulo: 'Categorias', tipo: 'categorias_multi' },
       {
         nome: 'status',
         rotulo: 'Status',
@@ -163,14 +166,15 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitulo: 'Pautas de conteúdo, do sinal à aprovação no Core.',
     campoTitulo: 'tema',
     ordenar: '-created',
-    expandir: 'fontes,canais',
-    colunas: ['tema', 'categoria', 'lente', 'status', 'semana', 'criterios_ok'],
+    expandir: 'fontes,canais,categorias',
+    colunas: ['tema', 'categoria', 'categorias', 'lente', 'status', 'semana', 'criterios_ok'],
     filtros: ['status', 'categoria'],
     busca: ['tema', 'angulo', 'personagem', 'sinal_detalhe'],
     campos: [
       { nome: 'tema', rotulo: 'Tema', tipo: 'text', obrigatorio: true },
       { nome: 'angulo', rotulo: 'Ângulo', tipo: 'textarea', larga: true },
       { nome: 'categoria', rotulo: 'Categoria', tipo: 'select', opcoes: CATEGORIAS },
+      { nome: 'categorias', rotulo: 'Categorias (taxonomia)', tipo: 'categorias_multi' },
       { nome: 'lente', rotulo: 'Lente', tipo: 'select', opcoes: LENTES },
       { nome: 'mercados', rotulo: 'Mercados', tipo: 'multi', opcoes: MERCADOS },
       { nome: 'personagem', rotulo: 'Personagem', tipo: 'text' },
@@ -208,8 +212,17 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitulo: 'Artigos do pipeline, da pauta à publicação no Core.',
     campoTitulo: 'titulo',
     ordenar: '-created',
-    expandir: 'pauta,canais',
-    colunas: ['titulo', 'canais', 'categoria', 'formato', 'status', 'core_status', 'publicado_em'],
+    expandir: 'pauta,canais,categorias',
+    colunas: [
+      'titulo',
+      'canais',
+      'categoria',
+      'categorias',
+      'formato',
+      'status',
+      'core_status',
+      'publicado_em',
+    ],
     filtros: ['status', 'categoria', 'core_status'],
     busca: ['titulo', 'tags', 'slug_proposto', 'autor'],
     campos: [
@@ -230,6 +243,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
         opcoes: CATEGORIAS,
       },
       { nome: 'subcategoria', rotulo: 'Subcategoria', tipo: 'text' },
+      { nome: 'categorias', rotulo: 'Categorias (taxonomia)', tipo: 'categorias_multi' },
       { nome: 'autor', rotulo: 'Autor', tipo: 'text' },
       { nome: 'lente', rotulo: 'Lente', tipo: 'select', opcoes: LENTES },
       { nome: 'pais', rotulo: 'País', tipo: 'text' },
@@ -361,8 +375,8 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitulo: 'Imagens e licenças dos artigos.',
     campoTitulo: 'url',
     ordenar: '-created',
-    expandir: 'artigo,canal,material',
-    colunas: ['artigo', 'canal', 'material', 'tipo', 'licenca', 'url', 'ia_gerada'],
+    expandir: 'artigo,canal,material,categorias',
+    colunas: ['artigo', 'canal', 'material', 'tipo', 'licenca', 'categorias', 'url', 'ia_gerada'],
     filtros: ['tipo', 'licenca'],
     busca: ['alt', 'legenda', 'credito'],
     campos: [
@@ -389,6 +403,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { nome: 'credito', rotulo: 'Crédito', tipo: 'text' },
       { nome: 'licenca_url', rotulo: 'URL da licença', tipo: 'url', larga: true },
       { nome: 'ia_gerada', rotulo: 'Gerada por IA', tipo: 'bool' },
+      { nome: 'categorias', rotulo: 'Categorias', tipo: 'categorias_multi' },
       { nome: 'hash_sha256', rotulo: 'Hash SHA-256', tipo: 'text' },
       { nome: 'ferramenta_ia', rotulo: 'Ferramenta de IA', tipo: 'text' },
       { nome: 'alt', rotulo: 'Texto alternativo', tipo: 'text', larga: true },
@@ -488,8 +503,8 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitulo: 'Números por material e dia: visualizações, reações, cliques e conversas.',
     campoTitulo: 'material',
     ordenar: '-data',
-    expandir: 'material,responsavel',
-    colunas: ['material', 'data', 'visualizacoes', 'cliques', 'conversas_geradas'],
+    expandir: 'material,responsavel,categorias',
+    colunas: ['material', 'data', 'categorias', 'visualizacoes', 'cliques', 'conversas_geradas'],
     filtros: [],
     busca: ['observacoes'],
     campos: [
@@ -505,6 +520,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { nome: 'reacoes', rotulo: 'Reações', tipo: 'numero' },
       { nome: 'cliques', rotulo: 'Cliques', tipo: 'numero' },
       { nome: 'conversas_geradas', rotulo: 'Conversas geradas', tipo: 'numero' },
+      { nome: 'categorias', rotulo: 'Categorias', tipo: 'categorias_multi' },
       { nome: 'observacoes', rotulo: 'Observações', tipo: 'textarea', larga: true },
     ],
   },
@@ -515,11 +531,20 @@ export const MODULOS: Record<string, ModuloConfig> = {
     campoTitulo: 'termo',
     ordenar: 'termo',
     expandir: 'origem_decisao',
-    colunas: ['termo', 'tipo', 'idioma', 'equivalente', 'origem_decisao'],
+    colunas: [
+      'termo',
+      'tipo',
+      'idioma',
+      'equivalente',
+      'rotulo_it',
+      'rotulo_fr',
+      'rotulo_es',
+      'rotulo_de',
+    ],
     filtros: ['tipo', 'idioma'],
     busca: ['termo', 'equivalente', 'definicao', 'regra'],
     campos: [
-      { nome: 'termo', rotulo: 'Termo', tipo: 'text', obrigatorio: true },
+      { nome: 'termo', rotulo: 'Termo (pt-BR)', tipo: 'text', obrigatorio: true },
       {
         nome: 'tipo',
         rotulo: 'Tipo',
@@ -527,8 +552,12 @@ export const MODULOS: Record<string, ModuloConfig> = {
         obrigatorio: true,
         opcoes: ['não-traduzir', 'canônico', 'proibido', 'título oficial', 'pilar'],
       },
-      { nome: 'equivalente', rotulo: 'Equivalente', tipo: 'text' },
+      { nome: 'equivalente', rotulo: 'Equivalente (EN)', tipo: 'text' },
       { nome: 'idioma', rotulo: 'Idioma', tipo: 'select', opcoes: LOCAIS },
+      { nome: 'rotulo_it', rotulo: 'Italiano', tipo: 'text' },
+      { nome: 'rotulo_fr', rotulo: 'Francês', tipo: 'text' },
+      { nome: 'rotulo_es', rotulo: 'Espanhol', tipo: 'text' },
+      { nome: 'rotulo_de', rotulo: 'Alemão', tipo: 'text' },
       { nome: 'definicao', rotulo: 'Definição', tipo: 'textarea', larga: true },
       { nome: 'regra', rotulo: 'Regra', tipo: 'textarea', larga: true },
       { nome: 'origem_decisao', rotulo: 'Decisão de origem', tipo: 'relacao', colecao: 'decisoes' },
@@ -540,7 +569,8 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitulo: 'Fontes de pauta e verificação por mercado.',
     campoTitulo: 'titulo',
     ordenar: 'titulo',
-    colunas: ['titulo', 'tipo', 'mercado', 'categoria', 'confiabilidade', 'status'],
+    expandir: 'categorias',
+    colunas: ['titulo', 'tipo', 'mercado', 'categoria', 'categorias', 'confiabilidade', 'status'],
     filtros: ['mercado', 'confiabilidade', 'status'],
     busca: ['titulo', 'url', 'observacoes'],
     campos: [
@@ -554,6 +584,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
       },
       { nome: 'mercado', rotulo: 'Mercado', tipo: 'select', opcoes: MERCADOS },
       { nome: 'categoria', rotulo: 'Categoria', tipo: 'select', opcoes: CATEGORIAS },
+      { nome: 'categorias', rotulo: 'Categorias (taxonomia)', tipo: 'categorias_multi' },
       {
         nome: 'confiabilidade',
         rotulo: 'Confiabilidade',
