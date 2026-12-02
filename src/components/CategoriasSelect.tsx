@@ -29,7 +29,7 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command'
-import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ChevronRight, ChevronsUpDown, X } from 'lucide-react'
 
 export interface CategoriaOpcao {
@@ -170,30 +170,28 @@ export function CategoriasSelect({
   return (
     <div className="space-y-2">
       <Popover open={aberto} onOpenChange={setAberto}>
-        <PopoverAnchor asChild>
-          <div className="relative w-full">
-            <PopoverTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                role="combobox"
-                aria-expanded={aberto}
-                aria-haspopup="listbox"
-                className="w-full justify-between font-normal"
-                disabled={disabled || !opcoes}
-              >
-                <span className={cn('truncate', value.length === 0 && 'text-muted-foreground')}>
-                  {opcoes === null
-                    ? 'Carregando categorias…'
-                    : value.length === 0
-                      ? 'Selecione uma ou mais categorias (opcional)'
-                      : `${value.length} categoria${value.length > 1 ? 's' : ''} selecionada${value.length > 1 ? 's' : ''}`}
-                </span>
-                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-              </Button>
-            </PopoverTrigger>
-          </div>
-        </PopoverAnchor>
+        <div className="relative w-full">
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              role="combobox"
+              aria-expanded={aberto}
+              aria-haspopup="listbox"
+              className="w-full justify-between font-normal"
+              disabled={disabled || !opcoes}
+            >
+              <span className={cn('truncate', value.length === 0 && 'text-muted-foreground')}>
+                {opcoes === null
+                  ? 'Carregando categorias…'
+                  : value.length === 0
+                    ? 'Selecione uma ou mais categorias (opcional)'
+                    : `${value.length} categoria${value.length > 1 ? 's' : ''} selecionada${value.length > 1 ? 's' : ''}`}
+              </span>
+              <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+            </Button>
+          </PopoverTrigger>
+        </div>
         <PopoverContent
           align="start"
           sideOffset={4}
