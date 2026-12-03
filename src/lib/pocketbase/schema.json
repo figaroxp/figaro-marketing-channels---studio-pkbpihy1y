@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T11:45:06.279Z",
+  "generatedAt": "2026-12-03T11:45:53.747Z",
   "collections": [
     {
       "name": "users",
@@ -309,8 +309,8 @@
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "owner = @request.auth.id",
-        "delete": "owner = @request.auth.id"
+        "update": "owner = @request.auth.id || @request.auth.role = 'admin'",
+        "delete": "owner = @request.auth.id || @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -801,8 +801,8 @@
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "owner = @request.auth.id",
-        "delete": "owner = @request.auth.id"
+        "update": "owner = @request.auth.id || @request.auth.role = 'admin'",
+        "delete": "owner = @request.auth.id || @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -976,8 +976,8 @@
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "owner = @request.auth.id",
-        "delete": "owner = @request.auth.id"
+        "update": "owner = @request.auth.id || @request.auth.role = 'admin'",
+        "delete": "owner = @request.auth.id || @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -1274,8 +1274,8 @@
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "owner = @request.auth.id",
-        "delete": "owner = @request.auth.id"
+        "update": "owner = @request.auth.id || @request.auth.role = 'admin'",
+        "delete": "owner = @request.auth.id || @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -1423,8 +1423,8 @@
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "owner = @request.auth.id",
-        "delete": "owner = @request.auth.id"
+        "update": "owner = @request.auth.id || @request.auth.role = 'admin'",
+        "delete": "owner = @request.auth.id || @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -1576,8 +1576,8 @@
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "owner = @request.auth.id",
-        "delete": "owner = @request.auth.id"
+        "update": "owner = @request.auth.id || @request.auth.role = 'admin'",
+        "delete": "owner = @request.auth.id || @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -1729,8 +1729,8 @@
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "owner = @request.auth.id",
-        "delete": "owner = @request.auth.id"
+        "update": "owner = @request.auth.id || @request.auth.role = 'admin'",
+        "delete": "owner = @request.auth.id || @request.auth.role = 'admin'"
       },
       "fields": [
         {
