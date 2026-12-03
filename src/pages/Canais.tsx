@@ -1,5 +1,5 @@
 import ModuloPage from '@/components/ModuloPage'
 
 export default function Canais() {
-  return <ModuloPage chave="canais" />
+  return <ModuloPage chave="channels" />
 }

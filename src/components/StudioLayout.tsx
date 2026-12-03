@@ -21,11 +21,16 @@ import {
   CalendarDays,
   LogOut,
   Users,
+  Send,
+  Tag,
+  Network,
 } from 'lucide-react'
-
 const itens = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/materiais', label: 'Materiais', icon: Send },
+  { to: '/ofertas', label: 'Ofertas', icon: Tag },
   { to: '/canais', label: 'Canais', icon: Radio },
+  { to: '/categorias', label: 'Taxonomia', icon: Network },
   { to: '/decisoes', label: 'Decisões', icon: Gavel },
   { to: '/pautas', label: 'Pautas', icon: Lightbulb },
   { to: '/artigos', label: 'Artigos', icon: FileText },

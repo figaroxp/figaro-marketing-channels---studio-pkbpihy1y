@@ -1,5 +1,5 @@
 import ModuloPage from '@/components/ModuloPage'
 
 export default function Artigos() {
-  return <ModuloPage chave="artigos" />
+  return <ModuloPage chave="assets" />
 }

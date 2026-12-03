@@ -24,6 +24,9 @@ import ProntidaoCore from './pages/ProntidaoCore'
 import Metricas from './pages/Metricas'
 import Calendario from './pages/Calendario'
 import Equipe from './pages/Equipe'
+import Materiais from './pages/Materiais'
+import Ofertas from './pages/Ofertas'
+import Categorias from './pages/Categorias'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -75,6 +78,9 @@ function RotasStudio() {
         <Route path="/prontidao-core" element={<ProntidaoCore />} />
         <Route path="/metricas" element={<Metricas />} />
         <Route path="/calendario" element={<Calendario />} />
+        <Route path="/materiais" element={<Materiais />} />
+        <Route path="/ofertas" element={<Ofertas />} />
+        <Route path="/categorias" element={<Categorias />} />
         <Route
           path="/equipe"
           element={
