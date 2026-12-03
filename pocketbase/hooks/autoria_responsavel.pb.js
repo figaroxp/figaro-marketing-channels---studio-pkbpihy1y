@@ -1,22 +1,24 @@
-// Autoria automática nas 7 coleções com regra de dono (migração 0009):
-// - no create, carimba "responsavel" com e.auth.id — NUNCA do corpo da
-//   requisição;
-// - no update, sobrescreve qualquer tentativa de mudar "responsavel" com o
-//   valor já gravado no banco (o campo fica imutável via API).
-// Nota: o JSVM do PocketBase não acessa declarações de topo de nível dentro
-// dos callbacks, então a lista de coleções fica inline em cada um.
+// Autoria automática nas coleções com regra de dono.
+//
+// ATUALIZADO 03/12/2026: nomes de coleção e campo em inglês (`owner`).
+// - no create, carimba `owner` com e.auth.id — NUNCA do corpo da requisição;
+// - no update, restaura o `owner` gravado (o campo é imutável via API).
+//
+// Nota (JSVM): a lista fica inline em cada callback, porque o VM do handler
+// não enxerga declaração de nível superior.
+
 onRecordCreateRequest((e) => {
   const nome = e.collection.name
   if (
-    nome === 'materiais' ||
-    nome === 'artigos' ||
-    nome === 'pautas' ||
-    nome === 'traducoes' ||
-    nome === 'midias' ||
-    nome === 'auditoria_seo' ||
-    nome === 'prontidao_core'
+    nome === 'publications' ||
+    nome === 'assets' ||
+    nome === 'briefs' ||
+    nome === 'variants' ||
+    nome === 'media' ||
+    nome === 'seo_audits' ||
+    nome === 'core_readiness'
   ) {
-    e.record.set('responsavel', e.auth.id)
+    e.record.set('owner', e.auth.id)
   }
   e.next()
 })
@@ -24,16 +26,16 @@ onRecordCreateRequest((e) => {
 onRecordUpdateRequest((e) => {
   const nome = e.collection.name
   if (
-    nome === 'materiais' ||
-    nome === 'artigos' ||
-    nome === 'pautas' ||
-    nome === 'traducoes' ||
-    nome === 'midias' ||
-    nome === 'auditoria_seo' ||
-    nome === 'prontidao_core'
+    nome === 'publications' ||
+    nome === 'assets' ||
+    nome === 'briefs' ||
+    nome === 'variants' ||
+    nome === 'media' ||
+    nome === 'seo_audits' ||
+    nome === 'core_readiness'
   ) {
     const original = e.record.original()
-    e.record.set('responsavel', original.getString('responsavel'))
+    e.record.set('owner', original.getString('owner'))
   }
   e.next()
 })
