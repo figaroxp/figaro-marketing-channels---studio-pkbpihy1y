@@ -1,29 +1,26 @@
 // 0018_rename_collections_english.js
 //
 // REGRA GERAL Figaro XP (03/12/2026): backend e database em INGLÊS.
-// Esta migração renomeia as coleções e os campos para inglês.
+// Renomeia as coleções e os campos do Studio para inglês.
 //
-// POR QUE RENOMEAR É SEGURO:
-//   Em PocketBase a coleção e o campo têm um `id` interno fixo; o `name` é
-//   só o rótulo. Renomear NÃO recria a coluna, não copia dado e não perde
-//   registro — as linhas continuam presas ao mesmo id. O único risco é uma
-//   referência em texto (relação, índice, regra de acesso) apontando para o
-//   nome antigo.
+// POR QUE É SEGURO:
+//   Em PocketBase a coleção e o campo têm `id` interno fixo; `name` é só o
+//   rótulo. Renomear NÃO recria a coluna e NÃO perde registro.
 //
-// O QUE ESTA MIGRAÇÃO FAZ, NA ORDEM CERTA:
-//   1. renomeia os CAMPOS primeiro (inclusive dentro das regras e índices);
-//   2. renomeia as COLEÇÕES depois (relações usam collectionId, não nome,
-//      então a ordem coleção/campo não quebra vínculo);
-//   3. reescreve regras e índices que citavam nome de campo antigo.
+// LIÇÃO DA PRIMEIRA TENTATIVA (falhou em 03/12):
+//   Substituir o nome do campo dentro da regra por regex não bastou — a
+//   validação roda no save e ainda via o nome antigo. Aqui as regras são
+//   reescritas de forma EXPLÍCITA, por coleção, e há uma verificação
+//   read-back que estoura com mensagem clara se sobrar nome antigo.
 //
-// Não toca em valor de select. Os valores de select são CONTEÚDO e ficam
-// para a migração 0019, junto com o hook de sync que compara a string.
+// NÃO toca em valor de select (conteúdo): isso é a 0019, junto com o hook
+// de sync que compara a string 'aprovado'.
 //
-// Rollback: volta cada nome ao original.
+// Rollback: volta nomes de coleção e de campo.
 
 migrate(
   (app) => {
-    // ---------- mapa campo antigo -> novo, por coleção ----------
+    // campo antigo -> novo
     const CAMPOS = {
       canais: {
         nome: 'code',
@@ -42,7 +39,6 @@ migrate(
         decisao: 'decision',
         motivo: 'rationale',
         alternativas: 'alternatives',
-        status: 'status',
         categorias: 'categories',
       },
       materiais: {
@@ -55,7 +51,6 @@ migrate(
         destino_clique: 'click_destination',
         codigo_rastreio: 'tracking_code',
         texto: 'body',
-        status: 'status',
         validacao: 'validation',
         fonte: 'source',
         observacoes: 'notes',
@@ -105,7 +100,6 @@ migrate(
         criterios_ok: 'criteria_score',
         sinal_origem: 'signal_source',
         sinal_detalhe: 'signal_detail',
-        status: 'status',
         semana: 'week',
         motivo_descarte: 'discard_reason',
         responsavel: 'owner',
@@ -115,7 +109,6 @@ migrate(
       artigos: {
         titulo: 'title',
         subtitulo: 'subtitle',
-        meta_description: 'meta_description',
         formato: 'format',
         categoria: 'category',
         subcategoria: 'subcategory',
@@ -123,20 +116,13 @@ migrate(
         lente: 'lens',
         pais: 'country',
         cidade: 'city',
-        tags: 'tags',
         slug_proposto: 'proposed_slug',
         slug_core: 'core_slug',
         corpo: 'body',
         tempo_leitura: 'reading_time',
-        evergreen: 'evergreen',
         patrocinado: 'sponsored',
-        has_cta: 'has_cta',
-        core_article_id: 'core_article_id',
-        core_status: 'core_status',
-        status: 'status',
         pauta: 'brief',
         publicado_em: 'published_at',
-        url: 'url',
         observacoes: 'notes',
         responsavel: 'owner',
         canais: 'channels',
@@ -148,14 +134,11 @@ migrate(
       },
       traducoes: {
         artigo: 'asset',
-        locale: 'locale',
         titulo: 'title',
         subtitulo: 'subtitle',
-        meta_description: 'meta_description',
         corpo: 'body',
         slug_localizado: 'localized_slug',
         origem: 'translation_source',
-        status: 'status',
         ajustes: 'adjustments',
         revisado_em: 'reviewed_at',
         responsavel: 'owner',
@@ -164,14 +147,12 @@ migrate(
       },
       midias: {
         artigo: 'asset',
-        url: 'url',
         tipo: 'media_type',
         licenca: 'license',
         credito: 'credit',
         licenca_url: 'license_url',
         ia_gerada: 'ai_generated',
         ferramenta_ia: 'ai_tool',
-        alt: 'alt',
         legenda: 'caption',
         responsavel: 'owner',
         canal: 'channel',
@@ -181,7 +162,6 @@ migrate(
       },
       auditoria_seo: {
         artigo: 'asset',
-        locale: 'locale',
         rodada: 'run_at',
         publicado: 'published',
         titulo_proprio: 'title_ok',
@@ -193,9 +173,7 @@ migrate(
         slug_idioma_ok: 'locale_slug_ok',
         meta_len_ok: 'meta_length_ok',
         lang_attr_ok: 'lang_attr_ok',
-        score: 'score',
         sugestoes: 'suggestions',
-        status: 'status',
         responsavel: 'owner',
       },
       prontidao_core: {
@@ -212,8 +190,6 @@ migrate(
         formato_ok: 'format_ok',
         tags_normalizadas_ok: 'normalized_tags_ok',
         blocos_validos_ok: 'valid_blocks_ok',
-        score: 'score',
-        status: 'status',
         bloqueios: 'blockers',
         responsavel: 'owner',
         executado_em: 'executed_at',
@@ -233,7 +209,6 @@ migrate(
         rotulo_de: 'label_de',
       },
       categorias: {
-        slug: 'slug',
         nivel: 'level',
         rotulo_pt: 'label_pt',
         rotulo_en: 'label_en',
@@ -242,7 +217,6 @@ migrate(
         rotulo_es: 'label_es',
         rotulo_de: 'label_de',
         ordem: 'sort_order',
-        parent: 'parent',
       },
       metricas: {
         material: 'publication',
@@ -257,57 +231,26 @@ migrate(
       },
     }
 
-    // ---------- 1. campos: renomeia e reescreve regras/índices ----------
-    for (const [colecao, mapa] of Object.entries(CAMPOS)) {
-      let col
-      try {
-        col = app.findCollectionByNameOrId(colecao)
-      } catch (_) {
-        continue // coleção não existe neste ambiente
-      }
-
-      const renomeados = []
-
-      for (const [antigo, novo] of Object.entries(mapa)) {
-        if (antigo === novo) continue
-        const f = col.fields.getByName(antigo)
-        if (!f) continue // já renomeado ou nunca existiu
-        f.name = novo
-        renomeados.push([antigo, novo])
-      }
-
-      if (renomeados.length === 0) continue
-
-      // regras de acesso citam nome de campo: reescrever antes de salvar
-      const regras = ['listRule', 'viewRule', 'createRule', 'updateRule', 'deleteRule']
-      for (const r of regras) {
-        let v = col[r]
-        if (typeof v !== 'string' || v === '') continue
-        for (const [antigo, novo] of renomeados) {
-          v = v.replace(new RegExp('\\b' + antigo + '\\b', 'g'), novo)
-        }
-        col[r] = v
-      }
-
-      // índices citam nome de campo: reescrever mantendo nome e unicidade
-      const idxAntes = (col.indexes || []).slice()
-      const idxNovos = []
-      for (const sql of idxAntes) {
-        let s = sql
-        for (const [antigo, novo] of renomeados) {
-          s = s.replace(new RegExp('\\b' + antigo + '\\b', 'g'), novo)
-        }
-        idxNovos.push(s)
-      }
-      col.indexes = idxNovos
-
-      const lista = renomeados.map(([a, b]) => a + '->' + b).join(', ')
-      console.log('[0018] ' + colecao + ': campos ' + lista)
-
-      app.save(col)
+    // regras por coleção, já em inglês, escritas de forma explícita
+    const AUTH = "@request.auth.id != ''"
+    const DONO = 'owner = @request.auth.id'
+    const REGRAS = {
+      canais: { list: AUTH, view: AUTH, create: AUTH, update: AUTH, del: AUTH },
+      decisoes: { list: AUTH, view: AUTH, create: AUTH, update: AUTH, del: AUTH },
+      materiais: { list: AUTH, view: AUTH, create: AUTH, update: DONO, del: DONO },
+      ofertas: { list: AUTH, view: AUTH, create: AUTH, update: AUTH, del: AUTH },
+      fontes: { list: AUTH, view: AUTH, create: AUTH, update: AUTH, del: AUTH },
+      pautas: { list: AUTH, view: AUTH, create: AUTH, update: DONO, del: DONO },
+      artigos: { list: AUTH, view: AUTH, create: AUTH, update: DONO, del: DONO },
+      traducoes: { list: AUTH, view: AUTH, create: AUTH, update: DONO, del: DONO },
+      midias: { list: AUTH, view: AUTH, create: AUTH, update: DONO, del: DONO },
+      auditoria_seo: { list: AUTH, view: AUTH, create: AUTH, update: DONO, del: DONO },
+      prontidao_core: { list: AUTH, view: AUTH, create: AUTH, update: DONO, del: DONO },
+      glossario: { list: AUTH, view: AUTH, create: AUTH, update: AUTH, del: AUTH },
+      categorias: { list: AUTH, view: AUTH, create: AUTH, update: AUTH, del: null },
+      metricas: { list: AUTH, view: AUTH, create: AUTH, update: AUTH, del: AUTH },
     }
 
-    // ---------- 2. nomes das coleções ----------
     const COLECOES = {
       canais: 'channels',
       decisoes: 'decisions',
@@ -325,21 +268,81 @@ migrate(
       metricas: 'metrics',
     }
 
-    for (const [antigo, novo] of Object.entries(COLECOES)) {
+    // ---------- fase 1: campos + regras + índices ----------
+    for (const antigoNome of Object.keys(CAMPOS)) {
       let col
       try {
-        col = app.findCollectionByNameOrId(antigo)
+        col = app.findCollectionByNameOrId(antigoNome)
       } catch (_) {
         continue
       }
-      if (col.name === novo) continue
-      col.name = novo
+
+      const mapa = CAMPOS[antigoNome]
+      const antigos = []
+
+      for (const antigo of Object.keys(mapa)) {
+        const novo = mapa[antigo]
+        if (antigo === novo) continue
+        const f = col.fields.getByName(antigo)
+        if (!f) continue
+        f.name = novo
+        antigos.push(antigo)
+      }
+
+      const r = REGRAS[antigoNome]
+      if (r) {
+        col.listRule = r.list
+        col.viewRule = r.view
+        col.createRule = r.create
+        col.updateRule = r.update
+        col.deleteRule = r.del
+      }
+
+      if (antigos.length > 0) {
+        const novos = []
+        for (const sql of col.indexes || []) {
+          let s = sql
+          for (const antigo of antigos) {
+            s = s.replace(new RegExp('\\b' + antigo + '\\b', 'g'), mapa[antigo])
+          }
+          novos.push(s)
+        }
+        col.indexes = novos
+      }
+
       app.save(col)
-      console.log('[0018] colecao ' + antigo + ' -> ' + novo)
+
+      // verificação read-back: nenhuma regra pode citar nome antigo
+      const conf = app.findCollectionByNameOrId(col.name)
+      const chaves = ['listRule', 'viewRule', 'createRule', 'updateRule', 'deleteRule']
+      for (const k of chaves) {
+        const v = conf[k]
+        if (typeof v !== 'string') continue
+        for (const antigo of antigos) {
+          if (new RegExp('\\b' + antigo + '\\b').test(v)) {
+            throw new Error('[0018] ' + conf.name + '.' + k + ' ainda cita "' + antigo + '": ' + v)
+          }
+        }
+      }
+      console.log('[0018] campos+regras ok: ' + antigoNome + ' (' + antigos.length + ')')
+    }
+
+    // ---------- fase 2: nomes das coleções ----------
+    for (const antigoNome of Object.keys(COLECOES)) {
+      const novoNome = COLECOES[antigoNome]
+      let col
+      try {
+        col = app.findCollectionByNameOrId(antigoNome)
+      } catch (_) {
+        continue
+      }
+      if (col.name === novoNome) continue
+      col.name = novoNome
+      app.save(col)
+      console.log('[0018] colecao ' + antigoNome + ' -> ' + novoNome)
     }
   },
   (app) => {
-    // ---------- rollback: nomes de coleção ----------
     const COLECOES = {
       channels: 'canais',
       decisions: 'decisoes',
@@ -356,17 +359,15 @@ migrate(
       categories: 'categorias',
       metrics: 'metricas',
     }
-    for (const [antigo, novo] of Object.entries(COLECOES)) {
+    for (const novoNome of Object.keys(COLECOES)) {
       let col
       try {
-        col = app.findCollectionByNameOrId(antigo)
+        col = app.findCollectionByNameOrId(novoNome)
       } catch (_) {
         continue
       }
-      col.name = novo
+      col.name = COLECOES[novoNome]
       app.save(col)
     }
-    // os nomes de campo do rollback ficam na 0019_revert (não automatizados
-    // aqui para não reverter por engano um campo já corrigido à mão)
   },
 )

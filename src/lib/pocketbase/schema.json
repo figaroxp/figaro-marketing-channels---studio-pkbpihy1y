@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T11:28:05.001Z",
+  "generatedAt": "2026-12-03T11:45:06.279Z",
   "collections": [
     {
       "name": "users",
@@ -29,21 +29,29 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate"]
+          "autodateTriggers": [
+            "onCreate"
+          ]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate", "onUpdate"]
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
         },
         {
           "name": "role",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["admin", "membro"]
+          "selectValues": [
+            "admin",
+            "membro"
+          ]
         },
         {
           "name": "desativado",
@@ -58,7 +66,7 @@
       ]
     },
     {
-      "name": "canais",
+      "name": "channels",
       "type": "base",
       "apiRules": {
         "list": "@request.auth.id != ''",
@@ -69,40 +77,61 @@
       },
       "fields": [
         {
-          "name": "nome",
+          "name": "code",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["PT", "EN", "IT", "MEDNESP", "Outro", "DE", "FR", "Gossip", "Newsletter"]
+          "selectValues": [
+            "PT",
+            "EN",
+            "IT",
+            "MEDNESP",
+            "Outro",
+            "DE",
+            "FR",
+            "Gossip",
+            "Newsletter"
+          ]
         },
         {
-          "name": "titulo",
+          "name": "title",
           "type": "text",
           "required": true,
           "system": false
         },
         {
-          "name": "idioma",
+          "name": "locale",
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": ["pt-BR", "en", "it", "es", "fr", "de"]
+          "selectValues": [
+            "pt-BR",
+            "en",
+            "it",
+            "es",
+            "fr",
+            "de"
+          ]
         },
         {
-          "name": "tipo",
+          "name": "channel_type",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["geral", "evento", "nicho"]
+          "selectValues": [
+            "geral",
+            "evento",
+            "nicho"
+          ]
         },
         {
-          "name": "tem_audiencia",
+          "name": "has_audience",
           "type": "bool",
           "required": false,
           "system": false
         },
         {
-          "name": "observacoes",
+          "name": "notes",
           "type": "text",
           "required": false,
           "system": false
@@ -112,17 +141,22 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate"]
+          "autodateTriggers": [
+            "onCreate"
+          ]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate", "onUpdate"]
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
         },
         {
-          "name": "plataforma",
+          "name": "platform",
           "type": "select",
           "required": true,
           "system": false,
@@ -139,11 +173,16 @@
           ]
         },
         {
-          "name": "linha_editorial",
+          "name": "editorial_line",
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": ["Figaro XP", "MEDNESP 2027", "Gossip", "Bottega 15"]
+          "selectValues": [
+            "Figaro XP",
+            "MEDNESP 2027",
+            "Gossip",
+            "Bottega 15"
+          ]
         },
         {
           "name": "handle",
@@ -159,11 +198,11 @@
         }
       ],
       "indexes": [
-        "CREATE UNIQUE INDEX `idx_canais_eixo` ON `canais` (plataforma, linha_editorial, idioma)"
+        "CREATE UNIQUE INDEX `idx_canais_eixo` ON `channels` (\n  `platform`,\n  `editorial_line`,\n  `locale`\n)"
       ]
     },
     {
-      "name": "decisoes",
+      "name": "decisions",
       "type": "base",
       "apiRules": {
         "list": "@request.auth.id != ''",
@@ -174,19 +213,19 @@
       },
       "fields": [
         {
-          "name": "titulo",
+          "name": "title",
           "type": "text",
           "required": true,
           "system": false
         },
         {
-          "name": "data",
+          "name": "decided_at",
           "type": "date",
           "required": true,
           "system": false
         },
         {
-          "name": "tema",
+          "name": "topic",
           "type": "select",
           "required": true,
           "system": false,
@@ -206,19 +245,19 @@
           ]
         },
         {
-          "name": "decisao",
+          "name": "decision",
           "type": "text",
           "required": true,
           "system": false
         },
         {
-          "name": "motivo",
+          "name": "rationale",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "alternativas",
+          "name": "alternatives",
           "type": "text",
           "required": false,
           "system": false
@@ -228,97 +267,120 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["ativa", "revisar", "substituída"]
+          "selectValues": [
+            "ativa",
+            "revisar",
+            "substituída"
+          ]
         },
         {
           "name": "created",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate"]
+          "autodateTriggers": [
+            "onCreate"
+          ]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate", "onUpdate"]
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
         },
         {
-          "name": "categorias",
+          "name": "categories",
           "type": "relation",
           "required": false,
           "system": false,
-          "collectionRef": "categorias"
+          "collectionRef": "categories"
         }
       ],
       "indexes": []
     },
     {
-      "name": "materiais",
+      "name": "publications",
       "type": "base",
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "responsavel = @request.auth.id",
-        "delete": "responsavel = @request.auth.id"
+        "update": "owner = @request.auth.id",
+        "delete": "owner = @request.auth.id"
       },
       "fields": [
         {
-          "name": "titulo",
+          "name": "title",
           "type": "text",
           "required": true,
           "system": false
         },
         {
-          "name": "data_prevista",
+          "name": "scheduled_for",
           "type": "date",
           "required": false,
           "system": false
         },
         {
-          "name": "canal",
+          "name": "channel",
           "type": "relation",
           "required": false,
           "system": false,
-          "collectionRef": "canais"
+          "collectionRef": "channels"
         },
         {
-          "name": "objetivo_aec",
+          "name": "aec_goal",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["Atrair", "Engajar", "Converter"]
+          "selectValues": [
+            "Atrair",
+            "Engajar",
+            "Converter"
+          ]
         },
         {
-          "name": "estagio_funil",
+          "name": "funnel_stage",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["Topo", "Meio", "Fundo", "Fechamento"]
+          "selectValues": [
+            "Topo",
+            "Meio",
+            "Fundo",
+            "Fechamento"
+          ]
         },
         {
-          "name": "categorias",
+          "name": "category_slugs",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "destino_clique",
+          "name": "click_destination",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["Concierge", "Platform", "Afiliado", "Nenhum"]
+          "selectValues": [
+            "Concierge",
+            "Platform",
+            "Afiliado",
+            "Nenhum"
+          ]
         },
         {
-          "name": "codigo_rastreio",
+          "name": "tracking_code",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "texto",
+          "name": "body",
           "type": "text",
           "required": false,
           "system": false
@@ -328,23 +390,32 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": ["rascunho", "aprovado", "publicado", "descartado"]
+          "selectValues": [
+            "rascunho",
+            "aprovado",
+            "publicado",
+            "descartado"
+          ]
         },
         {
-          "name": "validacao",
+          "name": "validation",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["confirmado", "em análise", "pendente"]
+          "selectValues": [
+            "confirmado",
+            "em análise",
+            "pendente"
+          ]
         },
         {
-          "name": "fonte",
+          "name": "source",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "observacoes",
+          "name": "notes",
           "type": "text",
           "required": false,
           "system": false
@@ -354,80 +425,92 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate"]
+          "autodateTriggers": [
+            "onCreate"
+          ]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate", "onUpdate"]
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
         },
         {
-          "name": "artigo",
+          "name": "asset",
           "type": "relation",
           "required": false,
           "system": false,
-          "collectionRef": "artigos"
+          "collectionRef": "assets"
         },
         {
-          "name": "pilar_gossip",
+          "name": "gossip_pillar",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["LIVE", "NIGHTLIFE", "TOURISM", "TRAVEL", "GASTRONOMY", "BOTTEGA 15"]
+          "selectValues": [
+            "LIVE",
+            "NIGHTLIFE",
+            "TOURISM",
+            "TRAVEL",
+            "GASTRONOMY",
+            "BOTTEGA 15"
+          ]
         },
         {
-          "name": "responsavel",
+          "name": "owner",
           "type": "relation",
           "required": false,
           "system": false,
           "collectionRef": "users"
         },
         {
-          "name": "publicado_em",
+          "name": "published_at",
           "type": "date",
           "required": false,
           "system": false
         },
         {
-          "name": "visualizacoes",
+          "name": "views",
           "type": "number",
           "required": false,
           "system": false
         },
         {
-          "name": "reacoes",
+          "name": "reactions",
           "type": "number",
           "required": false,
           "system": false
         },
         {
-          "name": "cliques",
+          "name": "clicks",
           "type": "number",
           "required": false,
           "system": false
         },
         {
-          "name": "conversas_geradas",
+          "name": "conversations",
           "type": "number",
           "required": false,
           "system": false
         },
         {
-          "name": "aprovado_por",
+          "name": "approved_by",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "aprovado_em",
+          "name": "approved_at",
           "type": "date",
           "required": false,
           "system": false
         },
         {
-          "name": "pilar",
+          "name": "pillar",
           "type": "text",
           "required": false,
           "system": false
@@ -452,12 +535,12 @@
         }
       ],
       "indexes": [
-        "CREATE INDEX `idx_materiais_responsavel` ON `materiais` (responsavel)",
-        "CREATE UNIQUE INDEX `idx_materiais_idempotency_key` ON `materiais` (idempotency_key)"
+        "CREATE INDEX `idx_materiais_responsavel` ON `publications` (`owner`)",
+        "CREATE UNIQUE INDEX `idx_materiais_idempotency_key` ON `publications` (`idempotency_key`)"
       ]
     },
     {
-      "name": "ofertas",
+      "name": "offers",
       "type": "base",
       "apiRules": {
         "list": "@request.auth.id != ''",
@@ -474,64 +557,79 @@
           "system": false
         },
         {
-          "name": "produto",
+          "name": "product",
           "type": "text",
           "required": true,
           "system": false
         },
         {
-          "name": "desconto",
+          "name": "discount_label",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "tipo_beneficio",
+          "name": "benefit_type",
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": ["Desconto ao guest", "Comissão B2B", "Cortesia", "Sorteio/Incentivo"]
+          "selectValues": [
+            "Desconto ao guest",
+            "Comissão B2B",
+            "Cortesia",
+            "Sorteio/Incentivo"
+          ]
         },
         {
-          "name": "categoria",
+          "name": "category_slug",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "reserva_ate",
+          "name": "book_by",
           "type": "date",
           "required": false,
           "system": false
         },
         {
-          "name": "viagem_ate",
+          "name": "travel_until",
           "type": "date",
           "required": false,
           "system": false
         },
         {
-          "name": "restricoes",
+          "name": "restrictions",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "origem",
+          "name": "source_kind",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["E-mail", "Portal de afiliado", "Web", "Direto do partner"]
+          "selectValues": [
+            "E-mail",
+            "Portal de afiliado",
+            "Web",
+            "Direto do partner"
+          ]
         },
         {
           "name": "status",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["novo", "usado", "expirado", "descartado"]
+          "selectValues": [
+            "novo",
+            "usado",
+            "expirado",
+            "descartado"
+          ]
         },
         {
-          "name": "usado_em",
+          "name": "used_at",
           "type": "date",
           "required": false,
           "system": false
@@ -541,27 +639,34 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate"]
+          "autodateTriggers": [
+            "onCreate"
+          ]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate", "onUpdate"]
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
         },
         {
-          "name": "responsavel",
+          "name": "owner",
           "type": "relation",
           "required": false,
           "system": false,
           "collectionRef": "users"
         }
       ],
-      "indexes": ["CREATE INDEX `idx_ofertas_responsavel` ON `ofertas` (responsavel)"]
+      "indexes": [
+        "CREATE INDEX `idx_ofertas_responsavel` ON `offers` (`owner`)"
+      ]
     },
     {
-      "name": "fontes",
+      "name": "sources",
       "type": "base",
       "apiRules": {
         "list": "@request.auth.id != ''",
@@ -572,7 +677,7 @@
       },
       "fields": [
         {
-          "name": "titulo",
+          "name": "title",
           "type": "text",
           "required": true,
           "system": false
@@ -584,35 +689,61 @@
           "system": false
         },
         {
-          "name": "tipo",
+          "name": "source_type",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["venue", "festival", "teatro", "agenda", "veículo", "API", "oficial"]
+          "selectValues": [
+            "venue",
+            "festival",
+            "teatro",
+            "agenda",
+            "veículo",
+            "API",
+            "oficial"
+          ]
         },
         {
-          "name": "mercado",
+          "name": "market",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["BR", "IT", "ES", "FR", "DE", "Global"]
+          "selectValues": [
+            "BR",
+            "IT",
+            "ES",
+            "FR",
+            "DE",
+            "Global"
+          ]
         },
         {
-          "name": "categoria",
+          "name": "category",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["LIVE", "NIGHTLIFE", "TOURISM", "TRAVEL", "GASTRONOMY", "BOTTEGA 15"]
+          "selectValues": [
+            "LIVE",
+            "NIGHTLIFE",
+            "TOURISM",
+            "TRAVEL",
+            "GASTRONOMY",
+            "BOTTEGA 15"
+          ]
         },
         {
-          "name": "confiabilidade",
+          "name": "reliability",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["alta", "média", "a confirmar"]
+          "selectValues": [
+            "alta",
+            "média",
+            "a confirmar"
+          ]
         },
         {
-          "name": "ultima_verificacao",
+          "name": "last_checked_at",
           "type": "date",
           "required": false,
           "system": false
@@ -622,10 +753,14 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["ativa", "instável", "morta"]
+          "selectValues": [
+            "ativa",
+            "instável",
+            "morta"
+          ]
         },
         {
-          "name": "observacoes",
+          "name": "notes",
           "type": "text",
           "required": false,
           "system": false
@@ -635,103 +770,131 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate"]
+          "autodateTriggers": [
+            "onCreate"
+          ]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate", "onUpdate"]
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
         },
         {
-          "name": "categorias",
+          "name": "categories",
           "type": "relation",
           "required": false,
           "system": false,
-          "collectionRef": "categorias"
+          "collectionRef": "categories"
         }
       ],
       "indexes": []
     },
     {
-      "name": "pautas",
+      "name": "briefs",
       "type": "base",
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "responsavel = @request.auth.id",
-        "delete": "responsavel = @request.auth.id"
+        "update": "owner = @request.auth.id",
+        "delete": "owner = @request.auth.id"
       },
       "fields": [
         {
-          "name": "tema",
+          "name": "topic",
           "type": "text",
           "required": true,
           "system": false
         },
         {
-          "name": "angulo",
+          "name": "angle",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "categoria",
+          "name": "category",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["LIVE", "NIGHTLIFE", "TOURISM", "TRAVEL", "GASTRONOMY", "BOTTEGA 15"]
+          "selectValues": [
+            "LIVE",
+            "NIGHTLIFE",
+            "TOURISM",
+            "TRAVEL",
+            "GASTRONOMY",
+            "BOTTEGA 15"
+          ]
         },
         {
-          "name": "lente",
+          "name": "lens",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["passado", "presente", "futuro"]
+          "selectValues": [
+            "passado",
+            "presente",
+            "futuro"
+          ]
         },
         {
-          "name": "mercados",
+          "name": "markets",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["BR", "IT", "ES", "FR", "DE", "Global"]
+          "selectValues": [
+            "BR",
+            "IT",
+            "ES",
+            "FR",
+            "DE",
+            "Global"
+          ]
         },
         {
-          "name": "personagem",
+          "name": "character",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "expansao",
+          "name": "expansion",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "fontes",
+          "name": "sources",
           "type": "relation",
           "required": false,
           "system": false,
-          "collectionRef": "fontes"
+          "collectionRef": "sources"
         },
         {
-          "name": "criterios_ok",
+          "name": "criteria_score",
           "type": "number",
           "required": false,
           "system": false
         },
         {
-          "name": "sinal_origem",
+          "name": "signal_source",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["figaro_trend", "engajamento", "fonte", "manual"]
+          "selectValues": [
+            "figaro_trend",
+            "engajamento",
+            "fonte",
+            "manual"
+          ]
         },
         {
-          "name": "sinal_detalhe",
+          "name": "signal_detail",
           "type": "text",
           "required": false,
           "system": false
@@ -741,16 +904,22 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": ["sugerida", "aprovada", "em teste", "aprovada Core", "descartada"]
+          "selectValues": [
+            "sugerida",
+            "aprovada",
+            "em teste",
+            "aprovada Core",
+            "descartada"
+          ]
         },
         {
-          "name": "semana",
+          "name": "week",
           "type": "date",
           "required": false,
           "system": false
         },
         {
-          "name": "motivo_descarte",
+          "name": "discard_reason",
           "type": "text",
           "required": false,
           "system": false
@@ -760,58 +929,65 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate"]
+          "autodateTriggers": [
+            "onCreate"
+          ]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate", "onUpdate"]
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
         },
         {
-          "name": "responsavel",
+          "name": "owner",
           "type": "relation",
           "required": false,
           "system": false,
           "collectionRef": "users"
         },
         {
-          "name": "canais",
+          "name": "channels",
           "type": "relation",
           "required": false,
           "system": false,
-          "collectionRef": "canais"
+          "collectionRef": "channels"
         },
         {
-          "name": "categorias",
+          "name": "categories",
           "type": "relation",
           "required": false,
           "system": false,
-          "collectionRef": "categorias"
+          "collectionRef": "categories"
         }
       ],
-      "indexes": ["CREATE INDEX `idx_pautas_responsavel` ON `pautas` (responsavel)"]
+      "indexes": [
+        "CREATE INDEX `idx_pautas_responsavel` ON `briefs` (`owner`)"
+      ]
     },
     {
-      "name": "artigos",
+      "name": "assets",
       "type": "base",
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "responsavel = @request.auth.id",
-        "delete": "responsavel = @request.auth.id"
+        "update": "owner = @request.auth.id",
+        "delete": "owner = @request.auth.id"
       },
       "fields": [
         {
-          "name": "titulo",
+          "name": "title",
           "type": "text",
           "required": true,
           "system": false
         },
         {
-          "name": "subtitulo",
+          "name": "subtitle",
           "type": "text",
           "required": false,
           "system": false
@@ -823,46 +999,64 @@
           "system": false
         },
         {
-          "name": "formato",
+          "name": "format",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["news", "guide", "interview", "list", "opinion", "review"]
+          "selectValues": [
+            "news",
+            "guide",
+            "interview",
+            "list",
+            "opinion",
+            "review"
+          ]
         },
         {
-          "name": "categoria",
+          "name": "category",
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": ["LIVE", "NIGHTLIFE", "TOURISM", "TRAVEL", "GASTRONOMY", "BOTTEGA 15"]
+          "selectValues": [
+            "LIVE",
+            "NIGHTLIFE",
+            "TOURISM",
+            "TRAVEL",
+            "GASTRONOMY",
+            "BOTTEGA 15"
+          ]
         },
         {
-          "name": "subcategoria",
+          "name": "subcategory",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "autor",
+          "name": "author",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "lente",
+          "name": "lens",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["passado", "presente", "futuro"]
+          "selectValues": [
+            "passado",
+            "presente",
+            "futuro"
+          ]
         },
         {
-          "name": "pais",
+          "name": "country",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "cidade",
+          "name": "city",
           "type": "text",
           "required": false,
           "system": false
@@ -874,25 +1068,25 @@
           "system": false
         },
         {
-          "name": "slug_proposto",
+          "name": "proposed_slug",
           "type": "text",
           "required": true,
           "system": false
         },
         {
-          "name": "slug_core",
+          "name": "core_slug",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "corpo",
+          "name": "body",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "tempo_leitura",
+          "name": "reading_time",
           "type": "number",
           "required": false,
           "system": false
@@ -904,7 +1098,7 @@
           "system": false
         },
         {
-          "name": "patrocinado",
+          "name": "sponsored",
           "type": "bool",
           "required": false,
           "system": false
@@ -926,24 +1120,36 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["draft", "scheduled", "published", "archived"]
+          "selectValues": [
+            "draft",
+            "scheduled",
+            "published",
+            "archived"
+          ]
         },
         {
           "name": "status",
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": ["pauta", "rascunho", "em teste", "pronto Core", "publicado", "arquivado"]
+          "selectValues": [
+            "pauta",
+            "rascunho",
+            "em teste",
+            "pronto Core",
+            "publicado",
+            "arquivado"
+          ]
         },
         {
-          "name": "pauta",
+          "name": "brief",
           "type": "relation",
           "required": false,
           "system": false,
-          "collectionRef": "pautas"
+          "collectionRef": "briefs"
         },
         {
-          "name": "publicado_em",
+          "name": "published_at",
           "type": "date",
           "required": false,
           "system": false
@@ -955,7 +1161,7 @@
           "system": false
         },
         {
-          "name": "observacoes",
+          "name": "notes",
           "type": "text",
           "required": false,
           "system": false
@@ -965,49 +1171,54 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate"]
+          "autodateTriggers": [
+            "onCreate"
+          ]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate", "onUpdate"]
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
         },
         {
-          "name": "responsavel",
+          "name": "owner",
           "type": "relation",
           "required": false,
           "system": false,
           "collectionRef": "users"
         },
         {
-          "name": "canais",
+          "name": "channels",
           "type": "relation",
           "required": false,
           "system": false,
-          "collectionRef": "canais"
+          "collectionRef": "channels"
         },
         {
-          "name": "corpo_blocos",
+          "name": "body_blocks",
           "type": "json",
           "required": false,
           "system": false
         },
         {
-          "name": "cta_tipo",
+          "name": "cta_type",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "cta_chave",
+          "name": "cta_key",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "cta_destino",
+          "name": "cta_url",
           "type": "url",
           "required": false,
           "system": false
@@ -1043,45 +1254,45 @@
           "system": false
         },
         {
-          "name": "categorias",
+          "name": "categories",
           "type": "relation",
           "required": false,
           "system": false,
-          "collectionRef": "categorias"
+          "collectionRef": "categories"
         }
       ],
       "indexes": [
-        "CREATE INDEX `idx_artigos_responsavel` ON `artigos` (responsavel)",
-        "CREATE UNIQUE INDEX `idx_artigos_slug_proposto` ON `artigos` (slug_proposto)",
-        "CREATE UNIQUE INDEX `idx_artigos_idempotency_key` ON `artigos` (idempotency_key)"
+        "CREATE INDEX `idx_artigos_responsavel` ON `assets` (`owner`)",
+        "CREATE UNIQUE INDEX `idx_artigos_slug_proposto` ON `assets` (`proposed_slug`)",
+        "CREATE UNIQUE INDEX `idx_artigos_idempotency_key` ON `assets` (`idempotency_key`)"
       ]
     },
     {
-      "name": "prontidao_core",
+      "name": "core_readiness",
       "type": "base",
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "responsavel = @request.auth.id",
-        "delete": "responsavel = @request.auth.id"
+        "update": "owner = @request.auth.id",
+        "delete": "owner = @request.auth.id"
       },
       "fields": [
         {
-          "name": "artigo",
+          "name": "asset",
           "type": "relation",
           "required": true,
           "system": false,
-          "collectionRef": "artigos"
+          "collectionRef": "assets"
         },
         {
-          "name": "titulo_ok",
+          "name": "title_ok",
           "type": "bool",
           "required": false,
           "system": false
         },
         {
-          "name": "subtitulo_ok",
+          "name": "subtitle_ok",
           "type": "bool",
           "required": false,
           "system": false
@@ -1093,55 +1304,55 @@
           "system": false
         },
         {
-          "name": "categoria_ok",
+          "name": "category_ok",
           "type": "bool",
           "required": false,
           "system": false
         },
         {
-          "name": "autor_ok",
+          "name": "author_ok",
           "type": "bool",
           "required": false,
           "system": false
         },
         {
-          "name": "imagem_direitos_ok",
+          "name": "image_rights_ok",
           "type": "bool",
           "required": false,
           "system": false
         },
         {
-          "name": "slug_en_ok",
+          "name": "en_slug_ok",
           "type": "bool",
           "required": false,
           "system": false
         },
         {
-          "name": "slug_unico_ok",
+          "name": "unique_slug_ok",
           "type": "bool",
           "required": false,
           "system": false
         },
         {
-          "name": "pais_cidade_ok",
+          "name": "country_city_ok",
           "type": "bool",
           "required": false,
           "system": false
         },
         {
-          "name": "formato_ok",
+          "name": "format_ok",
           "type": "bool",
           "required": false,
           "system": false
         },
         {
-          "name": "tags_normalizadas_ok",
+          "name": "normalized_tags_ok",
           "type": "bool",
           "required": false,
           "system": false
         },
         {
-          "name": "blocos_validos_ok",
+          "name": "valid_blocks_ok",
           "type": "bool",
           "required": false,
           "system": false
@@ -1157,10 +1368,13 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["pronto", "pendente"]
+          "selectValues": [
+            "pronto",
+            "pendente"
+          ]
         },
         {
-          "name": "bloqueios",
+          "name": "blockers",
           "type": "text",
           "required": false,
           "system": false
@@ -1170,64 +1384,78 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate"]
+          "autodateTriggers": [
+            "onCreate"
+          ]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate", "onUpdate"]
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
         },
         {
-          "name": "responsavel",
+          "name": "owner",
           "type": "relation",
           "required": false,
           "system": false,
           "collectionRef": "users"
         },
         {
-          "name": "executado_em",
+          "name": "executed_at",
           "type": "date",
           "required": false,
           "system": false
         }
       ],
-      "indexes": ["CREATE INDEX `idx_prontidao_core_responsavel` ON `prontidao_core` (responsavel)"]
+      "indexes": [
+        "CREATE INDEX `idx_prontidao_core_responsavel` ON `core_readiness` (`owner`)"
+      ]
     },
     {
-      "name": "traducoes",
+      "name": "variants",
       "type": "base",
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "responsavel = @request.auth.id",
-        "delete": "responsavel = @request.auth.id"
+        "update": "owner = @request.auth.id",
+        "delete": "owner = @request.auth.id"
       },
       "fields": [
         {
-          "name": "artigo",
+          "name": "asset",
           "type": "relation",
           "required": true,
           "system": false,
-          "collectionRef": "artigos"
+          "collectionRef": "assets"
         },
         {
           "name": "locale",
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": ["pt-BR", "en", "it", "es", "fr", "de"]
+          "selectValues": [
+            "pt-BR",
+            "en",
+            "it",
+            "es",
+            "fr",
+            "de"
+          ]
         },
         {
-          "name": "titulo",
+          "name": "title",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "subtitulo",
+          "name": "subtitle",
           "type": "text",
           "required": false,
           "system": false
@@ -1239,39 +1467,48 @@
           "system": false
         },
         {
-          "name": "corpo",
+          "name": "body",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "slug_localizado",
+          "name": "localized_slug",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "origem",
+          "name": "translation_source",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["deepl", "humano", "deepl+revisão"]
+          "selectValues": [
+            "deepl",
+            "humano",
+            "deepl+revisão"
+          ]
         },
         {
           "name": "status",
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": ["machine", "revisado", "aprovado", "com problema"]
+          "selectValues": [
+            "machine",
+            "revisado",
+            "aprovado",
+            "com problema"
+          ]
         },
         {
-          "name": "ajustes",
+          "name": "adjustments",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "revisado_em",
+          "name": "reviewed_at",
           "type": "date",
           "required": false,
           "system": false
@@ -1281,30 +1518,35 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate"]
+          "autodateTriggers": [
+            "onCreate"
+          ]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate", "onUpdate"]
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
         },
         {
-          "name": "responsavel",
+          "name": "owner",
           "type": "relation",
           "required": false,
           "system": false,
           "collectionRef": "users"
         },
         {
-          "name": "corpo_blocos",
+          "name": "body_blocks",
           "type": "json",
           "required": false,
           "system": false
         },
         {
-          "name": "publicado_em",
+          "name": "published_at",
           "type": "date",
           "required": false,
           "system": false
@@ -1323,61 +1565,68 @@
         }
       ],
       "indexes": [
-        "CREATE INDEX `idx_traducoes_responsavel` ON `traducoes` (responsavel)",
-        "CREATE UNIQUE INDEX `idx_traducoes_artigo_locale` ON `traducoes` (artigo, locale)"
+        "CREATE INDEX `idx_traducoes_responsavel` ON `variants` (`owner`)",
+        "CREATE UNIQUE INDEX `idx_traducoes_artigo_locale` ON `variants` (\n  `asset`,\n  `locale`\n)"
       ]
     },
     {
-      "name": "auditoria_seo",
+      "name": "seo_audits",
       "type": "base",
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "responsavel = @request.auth.id",
-        "delete": "responsavel = @request.auth.id"
+        "update": "owner = @request.auth.id",
+        "delete": "owner = @request.auth.id"
       },
       "fields": [
         {
-          "name": "artigo",
+          "name": "asset",
           "type": "relation",
           "required": true,
           "system": false,
-          "collectionRef": "artigos"
+          "collectionRef": "assets"
         },
         {
           "name": "locale",
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": ["pt-BR", "en", "it", "es", "fr", "de"]
+          "selectValues": [
+            "pt-BR",
+            "en",
+            "it",
+            "es",
+            "fr",
+            "de"
+          ]
         },
         {
-          "name": "rodada",
+          "name": "run_at",
           "type": "date",
           "required": true,
           "system": false
         },
         {
-          "name": "publicado",
+          "name": "published",
           "type": "bool",
           "required": false,
           "system": false
         },
         {
-          "name": "titulo_proprio",
+          "name": "title_ok",
           "type": "bool",
           "required": false,
           "system": false
         },
         {
-          "name": "vocabulario_ok",
+          "name": "vocabulary_ok",
           "type": "bool",
           "required": false,
           "system": false
         },
         {
-          "name": "strings_fixas_ok",
+          "name": "fixed_strings_ok",
           "type": "bool",
           "required": false,
           "system": false
@@ -1401,13 +1650,13 @@
           "system": false
         },
         {
-          "name": "slug_idioma_ok",
+          "name": "locale_slug_ok",
           "type": "bool",
           "required": false,
           "system": false
         },
         {
-          "name": "meta_len_ok",
+          "name": "meta_length_ok",
           "type": "bool",
           "required": false,
           "system": false
@@ -1425,7 +1674,7 @@
           "system": false
         },
         {
-          "name": "sugestoes",
+          "name": "suggestions",
           "type": "text",
           "required": false,
           "system": false
@@ -1435,24 +1684,33 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["ok", "corrigir", "corrigido"]
+          "selectValues": [
+            "ok",
+            "corrigir",
+            "corrigido"
+          ]
         },
         {
           "name": "created",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate"]
+          "autodateTriggers": [
+            "onCreate"
+          ]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate", "onUpdate"]
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
         },
         {
-          "name": "responsavel",
+          "name": "owner",
           "type": "relation",
           "required": false,
           "system": false,
@@ -1460,27 +1718,27 @@
         }
       ],
       "indexes": [
-        "CREATE INDEX `idx_auditoria_seo_responsavel` ON `auditoria_seo` (responsavel)",
-        "CREATE UNIQUE INDEX `idx_auditoria_seo_rodada` ON `auditoria_seo` (artigo, locale, rodada)"
+        "CREATE INDEX `idx_auditoria_seo_responsavel` ON `seo_audits` (`owner`)",
+        "CREATE UNIQUE INDEX `idx_auditoria_seo_rodada` ON `seo_audits` (\n  `asset`,\n  `locale`,\n  `run_at`\n)"
       ]
     },
     {
-      "name": "midias",
+      "name": "media",
       "type": "base",
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "responsavel = @request.auth.id",
-        "delete": "responsavel = @request.auth.id"
+        "update": "owner = @request.auth.id",
+        "delete": "owner = @request.auth.id"
       },
       "fields": [
         {
-          "name": "artigo",
+          "name": "asset",
           "type": "relation",
           "required": false,
           "system": false,
-          "collectionRef": "artigos"
+          "collectionRef": "assets"
         },
         {
           "name": "url",
@@ -1489,14 +1747,19 @@
           "system": false
         },
         {
-          "name": "tipo",
+          "name": "media_type",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["capa", "corpo", "cta", "avatar"]
+          "selectValues": [
+            "capa",
+            "corpo",
+            "cta",
+            "avatar"
+          ]
         },
         {
-          "name": "licenca",
+          "name": "license",
           "type": "select",
           "required": false,
           "system": false,
@@ -1511,25 +1774,25 @@
           ]
         },
         {
-          "name": "credito",
+          "name": "credit",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "licenca_url",
+          "name": "license_url",
           "type": "url",
           "required": false,
           "system": false
         },
         {
-          "name": "ia_gerada",
+          "name": "ai_generated",
           "type": "bool",
           "required": false,
           "system": false
         },
         {
-          "name": "ferramenta_ia",
+          "name": "ai_tool",
           "type": "text",
           "required": false,
           "system": false
@@ -1541,7 +1804,7 @@
           "system": false
         },
         {
-          "name": "legenda",
+          "name": "caption",
           "type": "text",
           "required": false,
           "system": false
@@ -1551,54 +1814,61 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate"]
+          "autodateTriggers": [
+            "onCreate"
+          ]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate", "onUpdate"]
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
         },
         {
-          "name": "responsavel",
+          "name": "owner",
           "type": "relation",
           "required": false,
           "system": false,
           "collectionRef": "users"
         },
         {
-          "name": "canal",
+          "name": "channel",
           "type": "relation",
           "required": false,
           "system": false,
-          "collectionRef": "canais"
+          "collectionRef": "channels"
         },
         {
-          "name": "hash_sha256",
+          "name": "sha256_hash",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "material",
+          "name": "publication",
           "type": "relation",
           "required": false,
           "system": false,
-          "collectionRef": "materiais"
+          "collectionRef": "publications"
         },
         {
-          "name": "categorias",
+          "name": "categories",
           "type": "relation",
           "required": false,
           "system": false,
-          "collectionRef": "categorias"
+          "collectionRef": "categories"
         }
       ],
-      "indexes": ["CREATE INDEX `idx_midias_responsavel` ON `midias` (responsavel)"]
+      "indexes": [
+        "CREATE INDEX `idx_midias_responsavel` ON `media` (`owner`)"
+      ]
     },
     {
-      "name": "glossario",
+      "name": "glossary",
       "type": "base",
       "apiRules": {
         "list": "@request.auth.id != ''",
@@ -1609,90 +1879,108 @@
       },
       "fields": [
         {
-          "name": "termo",
+          "name": "term",
           "type": "text",
           "required": true,
           "system": false
         },
         {
-          "name": "tipo",
+          "name": "kind",
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": ["não-traduzir", "canônico", "proibido", "título oficial", "pilar"]
+          "selectValues": [
+            "não-traduzir",
+            "canônico",
+            "proibido",
+            "título oficial",
+            "pilar"
+          ]
         },
         {
-          "name": "equivalente",
+          "name": "canonical_term",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "idioma",
+          "name": "locale",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["pt-BR", "en", "it", "es", "fr", "de"]
+          "selectValues": [
+            "pt-BR",
+            "en",
+            "it",
+            "es",
+            "fr",
+            "de"
+          ]
         },
         {
-          "name": "definicao",
+          "name": "definition",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "regra",
+          "name": "rule",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "origem_decisao",
+          "name": "source_decision",
           "type": "relation",
           "required": false,
           "system": false,
-          "collectionRef": "decisoes"
+          "collectionRef": "decisions"
         },
         {
           "name": "created",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate"]
+          "autodateTriggers": [
+            "onCreate"
+          ]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate", "onUpdate"]
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
         },
         {
-          "name": "rotulo_en",
+          "name": "label_en",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "rotulo_it",
+          "name": "label_it",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "rotulo_fr",
+          "name": "label_fr",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "rotulo_es",
+          "name": "label_es",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "rotulo_de",
+          "name": "label_de",
           "type": "text",
           "required": false,
           "system": false
@@ -1701,61 +1989,61 @@
       "indexes": []
     },
     {
-      "name": "metricas",
+      "name": "metrics",
       "type": "base",
       "apiRules": {
-        "list": "",
-        "view": "",
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
         "update": "@request.auth.id != ''",
         "delete": "@request.auth.id != ''"
       },
       "fields": [
         {
-          "name": "material",
+          "name": "publication",
           "type": "relation",
           "required": true,
           "system": false,
-          "collectionRef": "materiais"
+          "collectionRef": "publications"
         },
         {
-          "name": "data",
+          "name": "captured_at",
           "type": "date",
           "required": true,
           "system": false
         },
         {
-          "name": "visualizacoes",
+          "name": "views",
           "type": "number",
           "required": false,
           "system": false
         },
         {
-          "name": "reacoes",
+          "name": "reactions",
           "type": "number",
           "required": false,
           "system": false
         },
         {
-          "name": "cliques",
+          "name": "clicks",
           "type": "number",
           "required": false,
           "system": false
         },
         {
-          "name": "conversas_geradas",
+          "name": "conversations",
           "type": "number",
           "required": false,
           "system": false
         },
         {
-          "name": "observacoes",
+          "name": "notes",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "responsavel",
+          "name": "owner",
           "type": "relation",
           "required": false,
           "system": false,
@@ -1766,27 +2054,34 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate"]
+          "autodateTriggers": [
+            "onCreate"
+          ]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate", "onUpdate"]
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
         },
         {
-          "name": "categorias",
+          "name": "categories",
           "type": "relation",
           "required": false,
           "system": false,
-          "collectionRef": "categorias"
+          "collectionRef": "categories"
         }
       ],
-      "indexes": ["CREATE UNIQUE INDEX idx_metricas_material_data ON metricas (material, data)"]
+      "indexes": [
+        "CREATE UNIQUE INDEX `idx_metricas_material_data` ON `metrics` (\n  `publication`,\n  `captured_at`\n)"
+      ]
     },
     {
-      "name": "categorias",
+      "name": "categories",
       "type": "base",
       "apiRules": {
         "list": "@request.auth.id != ''",
@@ -1803,50 +2098,55 @@
           "system": false
         },
         {
-          "name": "nivel",
+          "name": "level",
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": ["macrocategoria", "categoria", "subcategoria", "segmento"]
+          "selectValues": [
+            "macrocategoria",
+            "categoria",
+            "subcategoria",
+            "segmento"
+          ]
         },
         {
-          "name": "rotulo_pt",
+          "name": "label_pt",
           "type": "text",
           "required": true,
           "system": false
         },
         {
-          "name": "rotulo_en",
+          "name": "label_en",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "rotulo_it",
+          "name": "label_it",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "rotulo_fr",
+          "name": "label_fr",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "rotulo_es",
+          "name": "label_es",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "rotulo_de",
+          "name": "label_de",
           "type": "text",
           "required": false,
           "system": false
         },
         {
-          "name": "ordem",
+          "name": "sort_order",
           "type": "number",
           "required": false,
           "system": false
@@ -1856,27 +2156,32 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate"]
+          "autodateTriggers": [
+            "onCreate"
+          ]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate", "onUpdate"]
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
         },
         {
           "name": "parent",
           "type": "relation",
           "required": false,
           "system": false,
-          "collectionRef": "categorias"
+          "collectionRef": "categories"
         }
       ],
       "indexes": [
-        "CREATE UNIQUE INDEX idx_categorias_slug ON categorias (slug)",
-        "CREATE INDEX idx_categorias_nivel ON categorias (nivel)",
-        "CREATE INDEX `idx_categorias_parent` ON `categorias` (parent)"
+        "CREATE UNIQUE INDEX `idx_categorias_slug` ON `categories` (`slug`)",
+        "CREATE INDEX `idx_categorias_nivel` ON `categories` (`level`)",
+        "CREATE INDEX `idx_categorias_parent` ON `categories` (`parent`)"
       ]
     }
   ]
