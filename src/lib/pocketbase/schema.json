@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T11:48:56.947Z",
+  "generatedAt": "2026-12-03T11:49:30.340Z",
   "collections": [
     {
       "name": "users",
@@ -2098,18 +2098,6 @@
           "system": false
         },
         {
-          "name": "level",
-          "type": "select",
-          "required": true,
-          "system": false,
-          "selectValues": [
-            "macrocategoria",
-            "categoria",
-            "subcategoria",
-            "segmento"
-          ]
-        },
-        {
           "name": "label_pt",
           "type": "text",
           "required": true,
@@ -2176,6 +2164,18 @@
           "required": false,
           "system": false,
           "collectionRef": "categories"
+        },
+        {
+          "name": "level",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "macro",
+            "category",
+            "subcategory",
+            "segment"
+          ]
         }
       ],
       "indexes": [
