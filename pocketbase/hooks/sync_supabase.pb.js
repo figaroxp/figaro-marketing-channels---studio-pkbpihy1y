@@ -10,31 +10,21 @@
 //
 //   O Skip é BUFFER DE RASCUNHO. A fonte de verdade é `marketingchannels`.
 //
-// SEGREDOS USADOS (Skip Cloud → Secrets):
+// SEGREDOS (Skip Cloud → Secrets):
 //   SUPABASE_URL          https://fkawgoqibubgiojijkic.supabase.co
 //   SUPABASE_SERVICE_ROLE a chave service_role do projeto
 //
 //   POR QUE service_role: o PostgREST autentica por JWT e o schema tem RLS
-//   ligado com nenhuma policy — é exatamente o desenho: só quem tem a chave
-//   de serviço escreve. Alternativa de menor privilégio (JWT assinado com
-//   claim de role restrita) fica para quando houver volume.
-//
-//   A chave fica SÓ no cofre de secrets do Skip, nunca no código e nunca no
-//   frontend.
+//   ligado sem policy — é o desenho: só quem tem a chave de serviço escreve.
+//   A chave fica só no cofre de secrets, nunca no código e nunca no frontend.
 //
 // GATILHOS:
-//   - publications: status passa a 'approved' (e ainda não tem idempotency_key)
+//   - publications: status passa a 'approved' (e ainda sem idempotency_key)
 //   - assets: status passa a 'core_ready'
 //
-// COMPORTAMENTO:
-//   - segredo ausente → sync_pending=true, rascunho intacto, sem erro visível
-//   - falha de rede/protocolo → sync_pending=true, log em [commit]
-//   - sucesso → sync_pending=false, synced_at=agora
-//   - reenvio nunca duplica (idempotency_key única no destino)
-//
-// NOTA (JSVM): cada callback roda em VM isolado — lógica toda inline.
-
-const SCHEMA = 'marketingchannels'
+// NOTA (JSVM, verificado em 03/12): cada callback roda em VM isolado. Nenhuma
+// const/function de nível superior é visível dentro do callback — por isso o
+// nome do schema aparece como literal em cada uso.
 
 onRecordAfterUpdateSuccess(
   async (e) => {
@@ -53,7 +43,6 @@ onRecordAfterUpdateSuccess(
       const base = $secrets.get('SUPABASE_URL') || ''
       const chave = $secrets.get('SUPABASE_SERVICE_ROLE') || ''
 
-      // carimba a chave de idempotência no registro (server-side, estável)
       const idem = e.record.id + '-' + Date.now().toString(36)
       e.record.set('idempotency_key', idem)
 
@@ -76,7 +65,6 @@ onRecordAfterUpdateSuccess(
           status: 'approved',
         }
 
-        // canal: platform + editorial_line + locale
         const canalId = e.record.getString('channel')
         if (canalId !== '') {
           try {
@@ -124,15 +112,15 @@ onRecordAfterUpdateSuccess(
               'Content-Type': 'application/json',
               apikey: chave,
               Authorization: 'Bearer ' + chave,
-              'Content-Profile': SCHEMA,
-              'Accept-Profile': SCHEMA,
+              'Content-Profile': 'marketingchannels',
+              'Accept-Profile': 'marketingchannels',
               Prefer: 'resolution=ignore-duplicates,return=minimal',
             },
             body: JSON.stringify(linha),
             timeout: 20,
           })
           if (res.statusCode >= 200 && res.statusCode < 300) {
-            console.log('[commit] ok ' + res.statusCode + ' → ' + SCHEMA + '.' + tabela)
+            console.log('[commit] ok ' + res.statusCode + ' em marketingchannels.' + tabela)
             sucesso = true
           } else {
             console.warn(
@@ -158,7 +146,6 @@ onRecordAfterUpdateSuccess(
   'assets',
 )
 
-// ---------- retry a cada 15 min (reenvia o que ficou pendente) ----------
 cronAdd('retry_commit_supabase', '*/15 * * * *', async () => {
   const base = $secrets.get('SUPABASE_URL') || ''
   const chave = $secrets.get('SUPABASE_SERVICE_ROLE') || ''
@@ -195,8 +182,8 @@ cronAdd('retry_commit_supabase', '*/15 * * * *', async () => {
           'Content-Type': 'application/json',
           apikey: chave,
           Authorization: 'Bearer ' + chave,
-          'Content-Profile': SCHEMA,
-          'Accept-Profile': SCHEMA,
+          'Content-Profile': 'marketingchannels',
+          'Accept-Profile': 'marketingchannels',
           Prefer: 'resolution=ignore-duplicates,return=minimal',
         },
         body: JSON.stringify(linha),
