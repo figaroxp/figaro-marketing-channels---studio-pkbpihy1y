@@ -1,41 +1,41 @@
 // =====================================================================
 // marketing-schema/002_worker_commit.js
-// Cloudflare Worker — rota POST /marketing/commit (padrão figaro-comms)
+// Cloudflare Worker — POST /marketingchannels/commit
 // =====================================================================
+// ATUALIZADO 03/12/2026: schema `marketingchannels` (era `marketing`) e
+// identificadores em inglês, conforme regra geral da Figaro XP
+// (backend e database obrigatoriamente em inglês).
+//
 // DEPLOY (Daniel):
-//   git pull
 //   npx wrangler deploy
 //   confirmar no dashboard da Cloudflare que o Version ID incrementou
 //
-// Segredos (wrangler secret put / dashboard):
-//   HMAC_SECRET          — mesma chave configurada no Skip (set_env)
-//   SUPABASE_URL         — ex. https://xyz.supabase.co
+// Segredos (wrangler secret put):
+//   HMAC_SECRET           — mesma chave configurada no Skip
+//   SUPABASE_URL          — ex. https://xyz.supabase.co
 //   SUPABASE_SERVICE_ROLE — service_role SÓ aqui, nunca no Skip
 //
 // Contrato:
-//   POST /marketing/commit
+//   POST /marketingchannels/commit
 //   Headers: X-Figaro-Timestamp (unix s), X-Figaro-Signature
 //            = hex(HMAC_SHA256(HMAC_SECRET, timestamp + "." + rawBody))
-//   Body: { asset: {...} }  ou  { publication: {...} }
-//   201 → criado (deduplicated:false) | 200 → já existia (deduplicated:true)
-//   Erros SEMPRE com o pg_code do Postgres: {error:{code,message,pg_code}}
+//   Body: { asset } | { publication } | { metric }
+//   201 criado | 200 já existia (deduplicated) | 401 assinatura |
+//   400 payload | 500 com pg_code do Postgres
 //
-// Regras:
-//   - idempotência por idempotency_key (unique) + unique (channel_id, content_hash)
-//   - insert on conflict do nothing returning * → distingue 201/200
-//   - janela ±5 min anti-replay no timestamp
-//   - rate limit no padrão do ecossistema figaro-comms
+// Por que Content-Profile/Accept-Profile:
+//   O schema NÃO fica exposto na API pública do Supabase. O PostgREST
+//   aceita escolher o schema por header, então o Worker fala com
+//   `marketingchannels` sem que ele apareça em Exposed Schemas.
 // =====================================================================
 
 import { Hono } from 'hono'
-import { createHash } from 'node:crypto'
 
 const app = new Hono()
 
-// ---------- rate limit (padrão do ecossistema) ----------
-// Janela fixa em memória do isolate: 60 requisições por minuto por IP.
-// Suficiente para o volume do Studio; se o isolate reinicia, a janela zera
-// (falha aberta, não fechada — não bloqueia o Studio por infraestrutura).
+const PROFILE = 'marketingchannels'
+
+// ---------- rate limit ----------
 const RATE_LIMIT = 60
 const RATE_WINDOW_MS = 60_000
 const buckets = new Map()
@@ -52,17 +52,7 @@ function rateLimit(ip) {
   return b.count <= RATE_LIMIT
 }
 
-// ---------- validação HMAC (mesmo algoritmo do hook do Skip) ----------
-async function validarHmac(rawBody, timestamp, signature, secret) {
-  if (!timestamp || !signature) return false
-  const ts = Number(timestamp)
-  const agora = Math.floor(Date.now() / 1000)
-  // janela ±5 min anti-replay
-  if (!Number.isFinite(ts) || Math.abs(agora - ts) > 300) return false
-  const esperado = await hmacHex(secret, `${timestamp}.${rawBody}`)
-  return timingSafeEqual(esperado, signature)
-}
-
+// ---------- HMAC ----------
 async function hmacHex(secret, mensagem) {
   const key = await crypto.subtle.importKey(
     'raw',
@@ -82,17 +72,25 @@ function timingSafeEqual(a, b) {
   return diff === 0
 }
 
-// ---------- normalização de payload ----------
-// Campos canônicos em inglês; valores de UI continuam pt-BR.
+async function validarHmac(rawBody, timestamp, signature, secret) {
+  if (!timestamp || !signature) return false
+  const ts = Number(timestamp)
+  const agora = Math.floor(Date.now() / 1000)
+  if (!Number.isFinite(ts) || Math.abs(agora - ts) > 300) return false
+  const esperado = await hmacHex(secret, `${timestamp}.${rawBody}`)
+  return timingSafeEqual(esperado, signature)
+}
+
+// ---------- normalização (o Skip fala pt; o Core fala en) ----------
 function normalizarAsset(p) {
   return {
-    title: p.titulo ?? p.title ?? '',
-    slug: p.slug_proposto ?? p.slug ?? '',
-    body_blocks: p.corpo_blocos ?? p.body_blocks ?? [],
-    category_slug: p.categoria ?? p.category_slug ?? null,
+    title: p.title ?? p.titulo ?? '',
+    slug: p.slug ?? p.slug_proposto ?? '',
+    body_blocks: p.body_blocks ?? p.corpo_blocos ?? [],
+    category_slug: p.category_slug ?? p.categoria ?? null,
     skill: p.skill ?? null,
     prompt_version: p.prompt_version ?? null,
-    created_by: p.responsavel ?? p.created_by ?? null,
+    created_by_ref: p.created_by_ref ?? p.responsavel ?? null,
     idempotency_key: p.idempotency_key,
   }
 }
@@ -101,67 +99,70 @@ function normalizarPublication(p) {
   return {
     asset_key: p.asset_key ?? null,
     channel_ref: p.channel_ref ?? null,
-    copy_blocks: p.copy_blocks ?? [],
-    funnel: p.funnel ?? null,
-    click_destination: p.click_destination ?? null,
-    scheduled_for: p.scheduled_for ?? null,
+    offer_key: p.offer_key ?? null,
+    copy_blocks: p.copy_blocks ?? p.blocos_texto ?? [],
+    funnel: p.funnel ?? p.estagio_funil ?? null,
+    click_destination: p.click_destination ?? p.destino_clique ?? null,
+    pillar: p.pillar ?? p.pilar ?? null,
+    tracking_code: p.tracking_code ?? p.codigo_rastreio ?? null,
+    scheduled_for: p.scheduled_for ?? p.data_prevista ?? null,
+    approved_by_ref: p.approved_by_ref ?? p.aprovado_por ?? null,
     idempotency_key: p.idempotency_key,
   }
 }
 
-// content_hash = sha256 do payload normalizado (sem idempotency_key).
-function contentHash(obj) {
+function normalizarMetric(p) {
+  return {
+    publication_key: p.publication_key ?? null,
+    captured_at: p.captured_at ?? null,
+    views: p.views ?? p.visualizacoes ?? 0,
+    reactions: p.reactions ?? p.reacoes ?? 0,
+    clicks: p.clicks ?? p.cliques ?? 0,
+    conversations: p.conversations ?? p.conversas_geradas ?? 0,
+    source: p.source ?? 'manual',
+    notes: p.notes ?? null,
+    idempotency_key: p.idempotency_key,
+  }
+}
+
+// ---------- hash ----------
+async function sha256Hex(obj) {
   const clone = { ...obj }
   delete clone.idempotency_key
-  return createHash('sha256').update(JSON.stringify(clone)).digest('hex')
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(clone)))
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-// ---------- resolução de channel_ref → channel_id ----------
-async function resolverChannel(supabase, channelRef) {
-  if (!channelRef || !channelRef.platform) return null
-  const url = `${supabase.url}/rest/v1/channel?platform=eq.${encodeURIComponent(channelRef.platform)}&editorial_line=eq.${encodeURIComponent(channelRef.editorial_line || '')}&locale=eq.${encodeURIComponent(channelRef.locale || '')}&select=id`
-  const res = await fetch(url, {
-    headers: {
-      apikey: supabase.serviceRole,
-      Authorization: `Bearer ${supabase.serviceRole}`,
-    },
+// ---------- HTTP para o PostgREST ----------
+function restHeaders(env, extra = {}) {
+  return {
+    apikey: env.SUPABASE_SERVICE_ROLE,
+    Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE}`,
+    'Accept-Profile': PROFILE,
+    'Content-Profile': PROFILE,
+    ...extra,
+  }
+}
+
+async function restGet(env, table, query) {
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/${table}?${query}`, {
+    headers: restHeaders(env),
   })
-  if (!res.ok) return null
-  const rows = await res.json()
-  return rows.length > 0 ? rows[0].id : null
+  if (!res.ok) return []
+  try {
+    return await res.json()
+  } catch (_) {
+    return []
+  }
 }
 
-// Upsert "channel" on-demand quando o ref não existe ainda.
-async function criarChannelSeFaltar(supabase, channelRef) {
-  if (!channelRef || !channelRef.platform) return null
-  const res = await fetch(`${supabase.url}/rest/v1/channel`, {
+async function restInsert(env, table, row) {
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/${table}`, {
     method: 'POST',
-    headers: {
-      apikey: supabase.serviceRole,
-      Authorization: `Bearer ${supabase.serviceRole}`,
-      'Content-Type': 'application/json',
-      Prefer: 'return=representation',
-    },
-    body: JSON.stringify({
-      platform: channelRef.platform,
-      editorial_line: channelRef.editorial_line || '',
-      locale: channelRef.locale || 'pt-BR',
-    }),
-  })
-  if (!res.ok) return null
-  const rows = await res.json()
-  return rows.length > 0 ? rows[0].id : null
-}
-
-async function supabaseInsert(supabase, table, row) {
-  const res = await fetch(`${supabase.url}/rest/v1/${table}`, {
-    method: 'POST',
-    headers: {
-      apikey: supabase.serviceRole,
-      Authorization: `Bearer ${supabase.serviceRole}`,
+    headers: restHeaders(env, {
       'Content-Type': 'application/json',
       Prefer: 'resolution=ignore-duplicates,return=representation',
-    },
+    }),
     body: JSON.stringify(row),
   })
   const text = await res.text()
@@ -174,51 +175,29 @@ async function supabaseInsert(supabase, table, row) {
   return { status: res.status, rows: parsed, raw: text }
 }
 
-// Extrai o pg_code (ex. 23505) do corpo de erro do PostgREST.
-function pgCodeDe(res, raw) {
-  if (res && Array.isArray(res) && res.length > 0 && res[0].code) return res[0].code
-  if (res && res.code) return res.code
-  const m = /"code"\s*:\s*"(PG?\d+|\d{5})"/.exec(raw || '')
+function pgCodeDe(rows, raw) {
+  if (Array.isArray(rows) && rows.length > 0 && rows[0].code) return rows[0].code
+  if (rows && rows.code) return rows.code
+  const m = /"code"\s*:\s*"(\d{5})"/.exec(raw || '')
   return m ? m[1] : null
 }
 
+function erro(c, code, message, pg_code = null, status = 400) {
+  return c.json({ error: { code, message, pg_code } }, status)
+}
+
 // ---------------------------------------------------------------------
-// Rota principal
-// ---------------------------------------------------------------------
-app.post('/marketing/commit', async (c) => {
+app.post('/marketingchannels/commit', async (c) => {
   const env = c.env
-  const supabase = {
-    url: env.SUPABASE_URL,
-    serviceRole: env.SUPABASE_SERVICE_ROLE,
-  }
   const secret = env.HMAC_SECRET
 
-  if (!secret || !supabase.url || !supabase.serviceRole) {
-    return c.json(
-      {
-        error: {
-          code: 'WORKER_MISCONFIGURED',
-          message: 'Segredos do Worker não configurados.',
-          pg_code: null,
-        },
-      },
-      500,
-    )
+  if (!secret || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE) {
+    return erro(c, 'WORKER_MISCONFIGURED', 'Segredos do Worker não configurados.', null, 500)
   }
 
-  // rate limit
   const ip = c.req.header('CF-Connecting-IP') || 'desconhecido'
   if (!rateLimit(ip)) {
-    return c.json(
-      {
-        error: {
-          code: 'RATE_LIMITED',
-          message: 'Muitas requisições — tente novamente em instantes.',
-          pg_code: null,
-        },
-      },
-      429,
-    )
+    return erro(c, 'RATE_LIMITED', 'Muitas requisições — tente novamente em instantes.', null, 429)
   }
 
   const rawBody = await c.req.text()
@@ -226,14 +205,11 @@ app.post('/marketing/commit', async (c) => {
   const signature = c.req.header('X-Figaro-Signature')
 
   if (!(await validarHmac(rawBody, timestamp, signature, secret))) {
-    return c.json(
-      {
-        error: {
-          code: 'INVALID_SIGNATURE',
-          message: 'Assinatura HMAC inválida ou timestamp fora da janela.',
-          pg_code: null,
-        },
-      },
+    return erro(
+      c,
+      'INVALID_SIGNATURE',
+      'Assinatura HMAC inválida ou timestamp fora da janela.',
+      null,
       401,
     )
   }
@@ -242,146 +218,157 @@ app.post('/marketing/commit', async (c) => {
   try {
     body = JSON.parse(rawBody)
   } catch (_) {
-    return c.json(
-      { error: { code: 'INVALID_JSON', message: 'Corpo não é um JSON válido.', pg_code: null } },
-      400,
-    )
+    return erro(c, 'INVALID_JSON', 'Corpo não é um JSON válido.')
   }
 
   try {
-    // ---------------- asset (artigo canônico) ----------------
+    // ---------------- asset ----------------
     if (body.asset) {
       const a = normalizarAsset(body.asset)
-      if (!a.idempotency_key) {
-        return c.json(
-          {
-            error: {
-              code: 'MISSING_IDEMPOTENCY',
-              message: 'idempotency_key ausente.',
-              pg_code: null,
-            },
-          },
-          400,
-        )
-      }
-      const hash = contentHash(a)
-      const { status, rows, raw } = await supabaseInsert(supabase, 'content_asset', {
+      if (!a.idempotency_key) return erro(c, 'MISSING_IDEMPOTENCY', 'idempotency_key ausente.')
+      const hash = await sha256Hex(a)
+      const { status, rows, raw } = await restInsert(env, 'content_asset', {
         ...a,
         content_hash: hash,
       })
       if (status >= 200 && status < 300 && Array.isArray(rows) && rows.length > 0) {
         return c.json({ asset: rows[0], deduplicated: false }, 201)
       }
-      if (status >= 200 && status < 300) {
-        // conflict do nothing → já existia
-        return c.json({ deduplicated: true }, 200)
-      }
+      if (status >= 200 && status < 300) return c.json({ deduplicated: true }, 200)
       const pg = pgCodeDe(rows, raw)
-      if (pg === '23505') {
-        return c.json({ deduplicated: true }, 200)
-      }
-      return c.json({ error: { code: 'PG_' + (pg || status), message: raw, pg_code: pg } }, 500)
+      if (pg === '23505') return c.json({ deduplicated: true }, 200)
+      return erro(c, 'PG_' + (pg || status), raw, pg, 500)
     }
 
-    // ---------------- publication (material) ----------------
-    if (body.publication) {
-      const p = normalizarPublication(body.publication)
-      if (!p.idempotency_key) {
-        return c.json(
-          {
-            error: {
-              code: 'MISSING_IDEMPOTENCY',
-              message: 'idempotency_key ausente.',
-              pg_code: null,
-            },
-          },
-          400,
-        )
-      }
+    // ---------------- metric ----------------
+    if (body.metric) {
+      const m = normalizarMetric(body.metric)
+      if (!m.idempotency_key) return erro(c, 'MISSING_IDEMPOTENCY', 'idempotency_key ausente.')
+      if (!m.captured_at) return erro(c, 'MISSING_CAPTURED_AT', 'captured_at ausente.')
 
-      // resolve channel_ref → channel_id (cria on-demand se faltar)
-      let channelId = await resolverChannel(supabase, p.channel_ref)
-      if (!channelId) {
-        channelId = await criarChannelSeFaltar(supabase, p.channel_ref)
-      }
-      if (!channelId) {
-        return c.json(
-          {
-            error: {
-              code: 'CHANNEL_REF_UNRESOLVED',
-              message: 'channel_ref não resolveu para channel_id.',
-              pg_code: null,
-            },
-          },
-          400,
+      let publicationId = null
+      let channelId = null
+      if (m.publication_key) {
+        const rows = await restGet(
+          env,
+          'publication',
+          `idempotency_key=eq.${encodeURIComponent(m.publication_key)}&select=id,channel_id`,
         )
-      }
-
-      // asset_key → asset_id (se o asset ainda não chegou, publica sem vínculo)
-      let assetId = null
-      if (p.asset_key) {
-        const r = await fetch(
-          `${supabase.url}/rest/v1/content_asset?idempotency_key=eq.${encodeURIComponent(p.asset_key)}&select=id`,
-          {
-            headers: {
-              apikey: supabase.serviceRole,
-              Authorization: `Bearer ${supabase.serviceRole}`,
-            },
-          },
-        )
-        if (r.ok) {
-          const rows = await r.json()
-          if (rows.length > 0) assetId = rows[0].id
+        if (rows.length > 0) {
+          publicationId = rows[0].id
+          channelId = rows[0].channel_id
         }
       }
 
-      const row = {
+      const { status, rows, raw } = await restInsert(env, 'metric', {
+        publication_id: publicationId,
+        channel_id: channelId,
+        captured_at: m.captured_at,
+        views: m.views,
+        reactions: m.reactions,
+        clicks: m.clicks,
+        conversations: m.conversations,
+        source: m.source,
+        notes: m.notes,
+        idempotency_key: m.idempotency_key,
+      })
+      if (status >= 200 && status < 300 && Array.isArray(rows) && rows.length > 0) {
+        return c.json({ metric: rows[0], deduplicated: false }, 201)
+      }
+      if (status >= 200 && status < 300) return c.json({ deduplicated: true }, 200)
+      const pg = pgCodeDe(rows, raw)
+      if (pg === '23505') return c.json({ deduplicated: true }, 200)
+      return erro(c, 'PG_' + (pg || status), raw, pg, 500)
+    }
+
+    // ---------------- publication ----------------
+    if (body.publication) {
+      const p = normalizarPublication(body.publication)
+      if (!p.idempotency_key) return erro(c, 'MISSING_IDEMPOTENCY', 'idempotency_key ausente.')
+
+      // channel_ref -> channel_id (cria se ainda não existir)
+      let channelId = null
+      if (p.channel_ref && p.channel_ref.platform) {
+        const q =
+          `platform=eq.${encodeURIComponent(p.channel_ref.platform)}` +
+          `&editorial_line=eq.${encodeURIComponent(p.channel_ref.editorial_line || '')}` +
+          `&locale=eq.${encodeURIComponent(p.channel_ref.locale || '')}&select=id`
+        const found = await restGet(env, 'channel', q)
+        if (found.length > 0) {
+          channelId = found[0].id
+        } else {
+          const { rows } = await restInsert(env, 'channel', {
+            platform: p.channel_ref.platform,
+            editorial_line: p.channel_ref.editorial_line || '',
+            locale: p.channel_ref.locale || 'pt-BR',
+          })
+          if (Array.isArray(rows) && rows.length > 0) channelId = rows[0].id
+        }
+      }
+      if (!channelId) {
+        return erro(c, 'CHANNEL_REF_UNRESOLVED', 'channel_ref não resolveu para channel_id.')
+      }
+
+      // asset_key -> asset_id
+      let assetId = null
+      if (p.asset_key) {
+        const rows = await restGet(
+          env,
+          'content_asset',
+          `idempotency_key=eq.${encodeURIComponent(p.asset_key)}&select=id`,
+        )
+        if (rows.length > 0) assetId = rows[0].id
+      }
+
+      // offer_key -> offer_id (a oferta é o elo com o negócio)
+      let offerId = null
+      if (p.offer_key) {
+        const rows = await restGet(
+          env,
+          'offer',
+          `idempotency_key=eq.${encodeURIComponent(p.offer_key)}&select=id`,
+        )
+        if (rows.length > 0) offerId = rows[0].id
+      }
+
+      const hash = await sha256Hex(p)
+      const { status, rows, raw } = await restInsert(env, 'publication', {
         asset_id: assetId,
         channel_id: channelId,
+        offer_id: offerId,
+        offer_key: p.offer_key,
         copy_blocks: p.copy_blocks,
         funnel: p.funnel,
         click_destination: p.click_destination,
-        scheduled_for: p.scheduled_for,
+        pillar: p.pillar,
+        tracking_code: p.tracking_code,
+        scheduled_for: p.scheduled_for || null,
+        approved_by_ref: p.approved_by_ref,
+        approved_at: new Date().toISOString(),
         idempotency_key: p.idempotency_key,
-        content_hash: contentHash(p),
+        content_hash: hash,
         status: 'approved',
-      }
-      const { status, rows, raw } = await supabaseInsert(supabase, 'publication', row)
+      })
       if (status >= 200 && status < 300 && Array.isArray(rows) && rows.length > 0) {
         return c.json({ publication: rows[0], deduplicated: false }, 201)
       }
-      if (status >= 200 && status < 300) {
-        return c.json({ deduplicated: true }, 200)
-      }
+      if (status >= 200 && status < 300) return c.json({ deduplicated: true }, 200)
       const pg = pgCodeDe(rows, raw)
-      if (pg === '23505') {
-        return c.json({ deduplicated: true }, 200)
-      }
-      return c.json({ error: { code: 'PG_' + (pg || status), message: raw, pg_code: pg } }, 500)
+      if (pg === '23505') return c.json({ deduplicated: true }, 200)
+      return erro(c, 'PG_' + (pg || status), raw, pg, 500)
     }
 
-    return c.json(
-      {
-        error: {
-          code: 'INVALID_PAYLOAD',
-          message: 'Payload precisa de { asset } ou { publication }.',
-          pg_code: null,
-        },
-      },
-      400,
+    return erro(
+      c,
+      'INVALID_PAYLOAD',
+      'Payload precisa de { asset }, { publication } ou { metric }.',
     )
   } catch (err) {
-    return c.json(
-      {
-        error: {
-          code: 'WORKER_ERROR',
-          message: String(err && err.message ? err.message : err),
-          pg_code: null,
-        },
-      },
-      500,
-    )
+    return erro(c, 'WORKER_ERROR', String(err && err.message ? err.message : err), null, 500)
   }
 })
+
+// health check — útil para o Studio saber se a ponte está de pé
+app.get('/marketingchannels/health', (c) => c.json({ ok: true, profile: PROFILE }))
 
 export default app
