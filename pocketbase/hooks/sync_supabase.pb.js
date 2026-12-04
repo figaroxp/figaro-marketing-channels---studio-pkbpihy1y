@@ -40,18 +40,24 @@ onRecordAfterUpdateSuccess(
       const colecao = e.record.collection().name
       const antes = e.record.original().getString('status')
       const agora = e.record.getString('status')
-      const jaTem = e.record.getString('idempotency_key') !== ''
 
+      // O gatilho NÃO pode depender de idempotency_key vazio: os 9 posts que
+      // já existem foram semeados com chave. A idempotência do Core é a coluna
+      // UNIQUE do idempotency_key — se a linha já existe, o Worker responde
+      // 'deduplicated' e nada duplica. Idempotência é do destino, não do gatilho.
+      // Proteção contra reenvio: a chave só é renovada quando NÃO é sucesso.
       const disparado =
-        (colecao === 'publications' && antes !== 'aprovado' && agora === 'aprovado' && !jaTem) ||
-        (colecao === 'assets' && antes !== 'pronto Core' && agora === 'pronto Core' && !jaTem)
+        (colecao === 'publications' && antes !== 'aprovado' && agora === 'aprovado') ||
+        (colecao === 'assets' && antes !== 'pronto Core' && agora === 'pronto Core')
 
       if (!disparado) return
 
       const worker = $secrets.get('WORKER_COMMIT_URL') || ''
       const segredo = $secrets.get('HMAC_SECRET') || ''
 
-      const idem = e.record.id + '-' + Date.now().toString(36)
+      // slug ESTÁVEL por registro: o mesmo post reenviado cai na mesma linha.
+      // Não usar data aqui — data nova a cada envio duplicaria a publicação.
+      const idem = 'pb-' + e.record.id
       e.record.set('idempotency_key', idem)
 
       let corpo = null
@@ -189,25 +195,12 @@ cronAdd('retry_commit_worker', '*/15 * * * *', async () => {
   const segredo = $secrets.get('HMAC_SECRET') || ''
   if (!worker || !segredo) return
 
-  // pega os marcados como pendentes E os aprovados antes de o hook existir
-  // (aprovado com idempotency_key vazio nunca passou por gatilho nenhum)
-  let pendentes = $app.findRecordsByFilter(
-    'publications',
-    "sync_pending = true || (status = 'aprovado' && idempotency_key = '')",
-    '',
-    20,
-    0,
-  )
+  // só o que falhou. Post gravado com sucesso nunca fica pendente.
+  const pendentes = $app.findRecordsByFilter('publications', 'sync_pending = true', '', 20, 0)
   if (pendentes.length === 0) return
 
   for (const m of pendentes) {
     try {
-      // backfill: aprovado antes do hook existe sem chave — cria uma agora
-      if (m.getString('idempotency_key') === '') {
-        m.set('idempotency_key', m.id + '-' + Date.now().toString(36))
-        $app.save(m)
-      }
-
       const canalId = m.getString('channel')
       if (canalId === '') continue
 
