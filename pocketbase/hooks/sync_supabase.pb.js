@@ -2,29 +2,40 @@
 //
 // sync_supabase.pb.js — commit no ponto de aprovação
 //
-// ARQUITETURA (03/12/2026, decidida com o Daniel):
-//   O Cloudflare Worker NÃO é publicado pelo Skip — ele é um serviço à parte.
-//   Como o Daniel quer que a publicação aconteça "dentro do Skip", o commit é
-//   feito AQUI, por este hook, falando direto com a API REST do Supabase no
-//   schema `marketingchannels`.
+// ARQUITETURA (03/12/2026, decidida com o Daniel)
+//   O Cloudflare Worker NÃO é publicado pelo Skip — é serviço à parte.
+//   A publicação acontece DENTRO do Skip, por este hook, falando direto com
+//   a API REST do Supabase no schema `marketingchannels`.
 //
 //   O Skip é BUFFER DE RASCUNHO. A fonte de verdade é `marketingchannels`.
 //
-// SEGREDOS (Skip Cloud → Secrets):
-//   SUPABASE_URL          https://fkawgoqibubgiojijkic.supabase.co
-//   SUPABASE_SERVICE_ROLE a chave service_role do projeto
+// CREDENCIAL — SEM CHAVE DE SERVIÇO
+//   A `service_role` foi recusada com razão: ela tem BYPASSRLS e acesso a
+//   TODO o banco do projeto. Não existe versão restrita a um schema.
 //
-//   POR QUE service_role: o PostgREST autentica por JWT e o schema tem RLS
-//   ligado sem policy — é o desenho: só quem tem a chave de serviço escreve.
-//   A chave fica só no cofre de secrets, nunca no código e nunca no frontend.
+//   Este hook usa um JWT de papel restrito (`marketing_writer`), criado por
+//   `marketingchannels_restricted_role.sql`. Com ele o PostgREST faz
+//   `set local role marketing_writer`, e esse role só alcança:
+//     - INSERT em publication, content_asset, metric
+//     - SELECT em channel, offer, content_asset, publication (para resolver FK)
+//   Nada mais. Não lê dado de negócio, não altera linha, não apaga, e não
+//   consegue elevar privilégio porque não é membro de nenhum outro role.
 //
-// GATILHOS:
+// SEGREDOS (Skip Cloud → Secrets)
+//   SUPABASE_URL            https://fkawgoqibubgiojijkic.supabase.co
+//   SUPABASE_ANON_KEY       chave anon/publishable (pública, não dá acesso)
+//   SUPABASE_RESTRICTED_JWT o JWT com claim role=marketing_writer
+//
+//   A anon vai no header `apikey`; o JWT restrito vai em `Authorization`.
+//   Se o JWT vazar, o dano máximo é inserir linhas em três tabelas — e é
+//   revogável. A chave de serviço nunca entra no Skip.
+//
+// GATILHOS
 //   - publications: status passa a 'approved' (e ainda sem idempotency_key)
 //   - assets: status passa a 'core_ready'
 //
-// NOTA (JSVM, verificado em 03/12): cada callback roda em VM isolado. Nenhuma
-// const/function de nível superior é visível dentro do callback — por isso o
-// nome do schema aparece como literal em cada uso.
+// NOTA (JSVM, verificado em 03/12): cada callback roda em VM isolado — nenhuma
+// const/function de nível superior é visível dentro do callback.
 
 onRecordAfterUpdateSuccess(
   async (e) => {
@@ -41,7 +52,8 @@ onRecordAfterUpdateSuccess(
       if (!disparado) return
 
       const base = $secrets.get('SUPABASE_URL') || ''
-      const chave = $secrets.get('SUPABASE_SERVICE_ROLE') || ''
+      const anon = $secrets.get('SUPABASE_ANON_KEY') || ''
+      const jwt = $secrets.get('SUPABASE_RESTRICTED_JWT') || ''
 
       const idem = e.record.id + '-' + Date.now().toString(36)
       e.record.set('idempotency_key', idem)
@@ -94,9 +106,9 @@ onRecordAfterUpdateSuccess(
 
       let sucesso = false
 
-      if (!base || !chave) {
+      if (!base || !anon || !jwt) {
         console.warn(
-          '[commit] SUPABASE_URL/SUPABASE_SERVICE_ROLE ausentes — ' +
+          '[commit] credenciais do Supabase ausentes (URL/ANON/JWT restrito) — ' +
             colecao +
             '/' +
             e.record.id +
@@ -110,8 +122,8 @@ onRecordAfterUpdateSuccess(
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              apikey: chave,
-              Authorization: 'Bearer ' + chave,
+              apikey: anon,
+              Authorization: 'Bearer ' + jwt,
               'Content-Profile': 'marketingchannels',
               'Accept-Profile': 'marketingchannels',
               Prefer: 'resolution=ignore-duplicates,return=minimal',
@@ -146,10 +158,12 @@ onRecordAfterUpdateSuccess(
   'assets',
 )
 
+// ---------- retry a cada 15 min ----------
 cronAdd('retry_commit_supabase', '*/15 * * * *', async () => {
   const base = $secrets.get('SUPABASE_URL') || ''
-  const chave = $secrets.get('SUPABASE_SERVICE_ROLE') || ''
-  if (!base || !chave) return
+  const anon = $secrets.get('SUPABASE_ANON_KEY') || ''
+  const jwt = $secrets.get('SUPABASE_RESTRICTED_JWT') || ''
+  if (!base || !anon || !jwt) return
 
   const pendentes = $app.findRecordsByFilter('publications', 'sync_pending = true', '', 20, 0)
   if (pendentes.length === 0) {
@@ -180,8 +194,8 @@ cronAdd('retry_commit_supabase', '*/15 * * * *', async () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          apikey: chave,
-          Authorization: 'Bearer ' + chave,
+          apikey: anon,
+          Authorization: 'Bearer ' + jwt,
           'Content-Profile': 'marketingchannels',
           'Accept-Profile': 'marketingchannels',
           Prefer: 'resolution=ignore-duplicates,return=minimal',
