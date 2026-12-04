@@ -2,39 +2,36 @@
 //
 // sync_supabase.pb.js — commit no ponto de aprovação
 //
-// ARQUITETURA (03/12/2026, decidida com o Daniel)
-//   O Cloudflare Worker NÃO é publicado pelo Skip — é serviço à parte.
-//   A publicação acontece DENTRO do Skip, por este hook, falando direto com
-//   a API REST do Supabase no schema `marketingchannels`.
+// ARQUITETURA (03/12/2026 · Daniel + Core Engine)
+//   O Skip NÃO fala com o Supabase. Ele fala SÓ com o Cloudflare Worker,
+//   que valida a assinatura HMAC e grava no schema `marketingchannels`.
+//   `marketingchannels` fica FORA das Exposed Schemas.
 //
-//   O Skip é BUFFER DE RASCUNHO. A fonte de verdade é `marketingchannels`.
+// CREDENCIAL DO SKIP — nenhuma chave do Supabase
+//     WORKER_COMMIT_URL  https://<worker>.workers.dev/marketingchannels/commit
+//     HMAC_SECRET        32+ bytes aleatórios; o MESMO valor no Worker
+//                        (wrangler secret put HMAC_SECRET)
 //
-// CREDENCIAL — SEM CHAVE DE SERVIÇO
-//   A `service_role` foi recusada com razão: ela tem BYPASSRLS e acesso a
-//   TODO o banco do projeto. Não existe versão restrita a um schema.
+// CONTRATO DO WORKER (marketing-schema/002_worker_commit.js)
+//   POST <WORKER_COMMIT_URL>
+//   Headers: X-Figaro-Timestamp  unix segundos
+//            X-Figaro-Signature  hex(HMAC_SHA256(HMAC_SECRET,
+//                                timestamp + "." + rawBody))
+//   Body: { publication: {...} } | { asset: {...} }
+//   201 criado · 200 já existia (deduplicated) · 401 assinatura
+//   400 payload · 429 rate limited · 500 erro do Postgres
 //
-//   Este hook usa um JWT de papel restrito (`marketing_writer`), criado por
-//   `marketingchannels_restricted_role.sql`. Com ele o PostgREST faz
-//   `set local role marketing_writer`, e esse role só alcança:
-//     - INSERT em publication, content_asset, metric
-//     - SELECT em channel, offer, content_asset, publication (para resolver FK)
-//   Nada mais. Não lê dado de negócio, não altera linha, não apaga, e não
-//   consegue elevar privilégio porque não é membro de nenhum outro role.
+// VALORES DE STATUS — conferidos no banco em 03/12, NÃO são os que eu
+// tinha na memória. Os nomes de campo estão em inglês, mas os VALORES dos
+// selects continuam em português (a migração 0020 não pegou — armadilha
+// conhecida do PocketBase: alterar f.values de SelectField não persiste).
+//   publications.status: rascunho · aprovado · publicado · descartado
+//   assets.status:       pauta · rascunho · em teste · pronto Core ·
+//                        publicado · arquivado
+// Por isso o gatilho compara 'aprovado' e 'pronto Core', e a linha enviada
+// ao Core leva status 'approved' — a tradução acontece aqui, na borda.
 //
-// SEGREDOS (Skip Cloud → Secrets)
-//   SUPABASE_URL            https://fkawgoqibubgiojijkic.supabase.co
-//   SUPABASE_ANON_KEY       chave anon/publishable (pública, não dá acesso)
-//   SUPABASE_RESTRICTED_JWT o JWT com claim role=marketing_writer
-//
-//   A anon vai no header `apikey`; o JWT restrito vai em `Authorization`.
-//   Se o JWT vazar, o dano máximo é inserir linhas em três tabelas — e é
-//   revogável. A chave de serviço nunca entra no Skip.
-//
-// GATILHOS
-//   - publications: status passa a 'approved' (e ainda sem idempotency_key)
-//   - assets: status passa a 'core_ready'
-//
-// NOTA (JSVM, verificado em 03/12): cada callback roda em VM isolado — nenhuma
+// NOTA (JSVM, verificado): cada callback roda em VM isolado — nenhuma
 // const/function de nível superior é visível dentro do callback.
 
 onRecordAfterUpdateSuccess(
@@ -46,97 +43,125 @@ onRecordAfterUpdateSuccess(
       const jaTem = e.record.getString('idempotency_key') !== ''
 
       const disparado =
-        (colecao === 'publications' && antes !== 'approved' && agora === 'approved' && !jaTem) ||
-        (colecao === 'assets' && antes !== 'core_ready' && agora === 'core_ready' && !jaTem)
+        (colecao === 'publications' && antes !== 'aprovado' && agora === 'aprovado' && !jaTem) ||
+        (colecao === 'assets' && antes !== 'pronto Core' && agora === 'pronto Core' && !jaTem)
 
       if (!disparado) return
 
-      const base = $secrets.get('SUPABASE_URL') || ''
-      const anon = $secrets.get('SUPABASE_ANON_KEY') || ''
-      const jwt = $secrets.get('SUPABASE_RESTRICTED_JWT') || ''
+      const worker = $secrets.get('WORKER_COMMIT_URL') || ''
+      const segredo = $secrets.get('HMAC_SECRET') || ''
 
       const idem = e.record.id + '-' + Date.now().toString(36)
       e.record.set('idempotency_key', idem)
 
-      let tabela = ''
-      let linha = {}
+      let corpo = null
+      let bloqueio = ''
 
       if (colecao === 'publications') {
-        tabela = 'publication'
-        linha = {
-          copy_blocks: e.record.getString('body') ? [e.record.getString('body')] : [],
-          funnel: e.record.getString('funnel_stage') || null,
-          click_destination: e.record.getString('click_destination') || null,
-          pillar: e.record.getString('pillar') || null,
-          tracking_code: e.record.getString('tracking_code') || null,
-          scheduled_for: e.record.getString('scheduled_for') || null,
-          approved_by_ref: e.record.getString('approved_by') || null,
-          approved_at: new Date().toISOString(),
-          idempotency_key: idem,
-          content_hash: idem,
-          status: 'approved',
-        }
-
+        // o Worker exige channel_ref para resolver channel_id — sem ele, 400
         const canalId = e.record.getString('channel')
+        let channelRef = null
         if (canalId !== '') {
           try {
             const canal = $app.findRecordById('channels', canalId)
-            linha.channel_platform = canal.getString('platform')
-            linha.channel_editorial_line = canal.getString('editorial_line')
-            linha.channel_locale = canal.getString('locale')
+            channelRef = {
+              platform: canal.getString('platform'),
+              editorial_line: canal.getString('editorial_line') || '',
+              locale: canal.getString('locale') || 'pt-BR',
+            }
           } catch (err) {
             console.warn('[commit] canal não encontrado:', err)
           }
         }
+
+        if (!channelRef || !channelRef.platform) {
+          bloqueio = 'sem canal resolvível (o Worker rejeita sem channel_ref)'
+        } else {
+          corpo = {
+            publication: {
+              channel_ref: channelRef,
+              asset_key: null, // publications não tem relation com assets preenchida por chave
+              offer_key: null, // publications NÃO tem campo de oferta — ver nota abaixo
+              copy_blocks: e.record.getString('body') ? [e.record.getString('body')] : [],
+              funnel: e.record.getString('funnel_stage') || null,
+              click_destination: e.record.getString('click_destination') || null,
+              pillar: e.record.getString('pillar') || e.record.getString('gossip_pillar') || null,
+              tracking_code: e.record.getString('tracking_code') || null,
+              scheduled_for: e.record.getString('scheduled_for') || null,
+              approved_by_ref: e.record.getString('approved_by') || null,
+              idempotency_key: idem,
+            },
+          }
+        }
       } else {
-        tabela = 'content_asset'
-        linha = {
-          title: e.record.getString('title'),
-          slug: e.record.getString('proposed_slug') || e.record.id,
-          body_blocks: e.record.get('body_blocks') || [],
-          category_slug: e.record.getString('category') || null,
-          skill: e.record.getString('skill') || null,
-          prompt_version: e.record.getString('prompt_version') || null,
-          created_by_ref: e.record.getString('owner') || null,
-          idempotency_key: idem,
-          content_hash: idem,
-          status: 'approved',
+        // assets: status 'pronto Core' -> Core status 'approved'
+        // category_slug vem da relation `categories` (taxonomia de 711 nós);
+        // o campo `category` é um select de 6 letras maiúsculas, não é slug.
+        let categorySlug = null
+        try {
+          const ids = e.record.get('categories')
+          if (ids && ids.length > 0) {
+            const primeira = $app.findRecordById('categories', ids[0])
+            categorySlug = primeira.getString('slug') || null
+          }
+        } catch (err) {
+          console.warn('[commit] categories não resolveu:', err)
+        }
+
+        corpo = {
+          asset: {
+            title: e.record.getString('title'),
+            slug: e.record.getString('proposed_slug') || e.record.id,
+            body_blocks: e.record.get('body_blocks') || [],
+            category_slug: categorySlug,
+            skill: e.record.getString('skill') || null,
+            prompt_version: e.record.getString('prompt_version') || null,
+            created_by_ref: e.record.getString('owner') || null,
+            idempotency_key: idem,
+          },
         }
       }
 
       let sucesso = false
 
-      if (!base || !anon || !jwt) {
+      if (bloqueio !== '') {
         console.warn(
-          '[commit] credenciais do Supabase ausentes (URL/ANON/JWT restrito) — ' +
+          '[commit] ' + colecao + '/' + e.record.id + ' — ' + bloqueio + '. Fica pendente.',
+        )
+      } else if (!worker || !segredo) {
+        console.warn(
+          '[commit] WORKER_COMMIT_URL ou HMAC_SECRET ausente — ' +
             colecao +
             '/' +
             e.record.id +
             ' fica pendente.',
         )
       } else {
-        const urlBase = base.endsWith('/') ? base.slice(0, -1) : base
         try {
+          // o corpo é serializado UMA vez: a assinatura cobre exatamente estes bytes
+          const rawBody = JSON.stringify(corpo)
+          const ts = String(Math.floor(Date.now() / 1000))
+          // hex HMAC-SHA256(segredo, ts + "." + rawBody) — igual ao Worker
+          const assinatura = $security.hs256(ts + '.' + rawBody, segredo)
+
           const res = await $http.send({
-            url: urlBase + '/rest/v1/' + tabela,
+            url: worker,
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              apikey: anon,
-              Authorization: 'Bearer ' + jwt,
-              'Content-Profile': 'marketingchannels',
-              'Accept-Profile': 'marketingchannels',
-              Prefer: 'resolution=ignore-duplicates,return=minimal',
+              'X-Figaro-Timestamp': ts,
+              'X-Figaro-Signature': assinatura,
             },
-            body: JSON.stringify(linha),
+            body: rawBody,
             timeout: 20,
           })
-          if (res.statusCode >= 200 && res.statusCode < 300) {
-            console.log('[commit] ok ' + res.statusCode + ' em marketingchannels.' + tabela)
+
+          if (res.statusCode === 200 || res.statusCode === 201) {
+            console.log('[commit] ok ' + res.statusCode + ' (' + colecao + ')')
             sucesso = true
           } else {
             console.warn(
-              '[commit] destino respondeu ' +
+              '[commit] worker respondeu ' +
                 res.statusCode +
                 ': ' +
                 (res.body ? JSON.stringify(res.body).slice(0, 300) : ''),
@@ -159,51 +184,66 @@ onRecordAfterUpdateSuccess(
 )
 
 // ---------- retry a cada 15 min ----------
-cronAdd('retry_commit_supabase', '*/15 * * * *', async () => {
-  const base = $secrets.get('SUPABASE_URL') || ''
-  const anon = $secrets.get('SUPABASE_ANON_KEY') || ''
-  const jwt = $secrets.get('SUPABASE_RESTRICTED_JWT') || ''
-  if (!base || !anon || !jwt) return
+cronAdd('retry_commit_worker', '*/15 * * * *', async () => {
+  const worker = $secrets.get('WORKER_COMMIT_URL') || ''
+  const segredo = $secrets.get('HMAC_SECRET') || ''
+  if (!worker || !segredo) return
 
   const pendentes = $app.findRecordsByFilter('publications', 'sync_pending = true', '', 20, 0)
-  if (pendentes.length === 0) {
-    console.log('[commit] retry: nada pendente.')
-    return
-  }
-
-  const urlBase = base.endsWith('/') ? base.slice(0, -1) : base
+  if (pendentes.length === 0) return
 
   for (const m of pendentes) {
-    const linha = {
-      copy_blocks: m.getString('body') ? [m.getString('body')] : [],
-      funnel: m.getString('funnel_stage') || null,
-      click_destination: m.getString('click_destination') || null,
-      pillar: m.getString('pillar') || null,
-      tracking_code: m.getString('tracking_code') || null,
-      scheduled_for: m.getString('scheduled_for') || null,
-      approved_by_ref: m.getString('approved_by') || null,
-      approved_at: new Date().toISOString(),
-      idempotency_key: m.getString('idempotency_key'),
-      content_hash: m.getString('idempotency_key'),
-      status: 'approved',
-    }
-
     try {
+      const canalId = m.getString('channel')
+      if (canalId === '') continue
+
+      let channelRef = null
+      try {
+        const canal = $app.findRecordById('channels', canalId)
+        channelRef = {
+          platform: canal.getString('platform'),
+          editorial_line: canal.getString('editorial_line') || '',
+          locale: canal.getString('locale') || 'pt-BR',
+        }
+      } catch (err) {
+        console.warn('[commit] retry: canal sumiu em ' + m.id)
+        continue
+      }
+      if (!channelRef.platform) continue
+
+      const corpo = {
+        publication: {
+          channel_ref: channelRef,
+          asset_key: null,
+          offer_key: null,
+          copy_blocks: m.getString('body') ? [m.getString('body')] : [],
+          funnel: m.getString('funnel_stage') || null,
+          click_destination: m.getString('click_destination') || null,
+          pillar: m.getString('pillar') || m.getString('gossip_pillar') || null,
+          tracking_code: m.getString('tracking_code') || null,
+          scheduled_for: m.getString('scheduled_for') || null,
+          approved_by_ref: m.getString('approved_by') || null,
+          idempotency_key: m.getString('idempotency_key'),
+        },
+      }
+
+      const rawBody = JSON.stringify(corpo)
+      const ts = String(Math.floor(Date.now() / 1000))
+      const assinatura = $security.hs256(ts + '.' + rawBody, segredo)
+
       const res = await $http.send({
-        url: urlBase + '/rest/v1/publication',
+        url: worker,
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          apikey: anon,
-          Authorization: 'Bearer ' + jwt,
-          'Content-Profile': 'marketingchannels',
-          'Accept-Profile': 'marketingchannels',
-          Prefer: 'resolution=ignore-duplicates,return=minimal',
+          'X-Figaro-Timestamp': ts,
+          'X-Figaro-Signature': assinatura,
         },
-        body: JSON.stringify(linha),
+        body: rawBody,
         timeout: 20,
       })
-      if (res.statusCode >= 200 && res.statusCode < 300) {
+
+      if (res.statusCode === 200 || res.statusCode === 201) {
         m.set('sync_pending', false)
         m.set('synced_at', new Date().toISOString())
         $app.save(m)
