@@ -189,11 +189,25 @@ cronAdd('retry_commit_worker', '*/15 * * * *', async () => {
   const segredo = $secrets.get('HMAC_SECRET') || ''
   if (!worker || !segredo) return
 
-  const pendentes = $app.findRecordsByFilter('publications', 'sync_pending = true', '', 20, 0)
+  // pega os marcados como pendentes E os aprovados antes de o hook existir
+  // (aprovado com idempotency_key vazio nunca passou por gatilho nenhum)
+  let pendentes = $app.findRecordsByFilter(
+    'publications',
+    "sync_pending = true || (status = 'aprovado' && idempotency_key = '')",
+    '',
+    20,
+    0,
+  )
   if (pendentes.length === 0) return
 
   for (const m of pendentes) {
     try {
+      // backfill: aprovado antes do hook existe sem chave — cria uma agora
+      if (m.getString('idempotency_key') === '') {
+        m.set('idempotency_key', m.id + '-' + Date.now().toString(36))
+        $app.save(m)
+      }
+
       const canalId = m.getString('channel')
       if (canalId === '') continue
 
