@@ -6,10 +6,10 @@
 //   Depois: Instagram Carrossel/Reels e Email.
 //
 // POR QUE EXISTE
-//   Hoje `publications` mistura três coisas no mesmo registro: a IDEIA
-//   (pilar, categoria, campanha, oferta) e a EXECUÇÃO (canal, idioma, texto).
-//   Resultado: o mesmo conteúdo em PT/EN/IT vira três registros sem ligação,
-//   e não há como medir "esta ideia funcionou" — só "este post funcionou".
+//   Hoje `publications` mistura a IDEIA (pilar, categoria, campanha) com a
+//   EXECUÇÃO (canal, idioma, texto). O mesmo conteúdo em PT/EN/IT vira três
+//   registros sem ligação, e não há como medir "esta ideia funcionou" — só
+//   "este post funcionou".
 //
 //   A estrutura nova separa:
 //     content_pieces   a IDEIA — uma por assunto, sem canal            (0026)
@@ -20,34 +20,22 @@
 // `publications` continua intacta até a 0028 — se algo der errado aqui, o
 // sistema antigo segue funcionando.
 //
-// AGRUPAMENTO (o ponto delicado)
-//   Os 9 posts viram 7 peças, porque BF D1 existe em PT, EN e IT — é a
-//   MESMA ideia em três idiomas, e é exatamente isso que a estrutura nova
-//   serve para dizer. O grupo é derivado do `tracking_code` sem o idioma
-//   (BF26-PT-D1, BF26-EN-D1, BF26-IT-D1 -> BF26-D1). Sem essa dedução
-//   automática, cada post viraria uma peça e a separação não teria efeito.
-//   Post sem `tracking_code` vira peça própria, com group_key = próprio id.
-//
-// ARMADILHAS APRENDIDAS NESTA MIGRAÇÃO (não repetir):
-//   · dentro de `migrate` o handle é `app`, NUNCA `$app` (esse é de hook);
-//   · relation recebe id ou array, e string vazia dá
-//     "Invalid variable type: must be a pointer" — só setar quando houver;
-//   · coleção criada na mesma migração precisa ser resolvida por
-//     `findCollectionByNameOrId` ANTES do laço, porque consulta id dentro do
-//     laço pode não enxergar o schema recém-criado.
+// ORDEM INTERNA: campos simples -> SQL -> relações -> índices.
+//   Motivo: no JSVM do PocketBase a criação da coleção com TODAS as relações
+//   no mesmo `new Collection` falhou com "Invalid variable type: must be a
+//   pointer", sem indicar o campo. Criando primeiro o esqueleto e depois
+//   acrescentando as relações por `fields.add(new RelationField(...))`, o
+//   erro — se houver — aponta para um campo só.
 
 migrate(
   (app) => {
-    // ---------- 1. a coleção `content_pieces` ----------
-    let jaExiste = true
+    // ---------- 1. esqueleto: só campos simples ----------
+    let col = null
     try {
-      app.findCollectionByNameOrId('content_pieces')
+      col = app.findCollectionByNameOrId('content_pieces')
+      console.log('[0026] content_pieces já existia, sigo para o backfill')
     } catch (_) {
-      jaExiste = false
-    }
-
-    if (!jaExiste) {
-      const pieces = new Collection({
+      col = new Collection({
         name: 'content_pieces',
         type: 'base',
         listRule: "@request.auth.id != ''",
@@ -77,61 +65,64 @@ migrate(
             maxSelect: 1,
             values: ['ativa', 'arquivada'],
           },
-          {
-            name: 'owner',
-            type: 'relation',
-            collectionId: '_pb_users_auth_',
-            maxSelect: 1,
-          },
-          {
-            name: 'categories',
-            type: 'relation',
-            collectionId: app.findCollectionByNameOrId('categories').id,
-            maxSelect: 20,
-          },
-          {
-            name: 'target_channels',
-            type: 'relation',
-            collectionId: app.findCollectionByNameOrId('channels').id,
-            maxSelect: 20,
-          },
-        ],
-        indexes: [
-          'CREATE UNIQUE INDEX `idx_pieces_group_key` ON `content_pieces` (`group_key`)',
-          'CREATE INDEX `idx_pieces_owner` ON `content_pieces` (`owner`)',
         ],
       })
-      app.save(pieces)
-      console.log('[0026] content_pieces criada')
+      app.save(col)
+      console.log('[0026] content_pieces criada (campos simples)')
+      col = app.findCollectionByNameOrId('content_pieces')
     }
 
-    // ---------- 2. resolver as coleções UMA vez, antes do laço ----------
-    const colPieces = app.findCollectionByNameOrId('content_pieces')
-    const colChannels = app.findCollectionByNameOrId('channels')
-    const colCategories = app.findCollectionByNameOrId('categories')
-    console.log(
-      '[0026] coleções: pieces=' +
-        colPieces.id +
-        ' channels=' +
-        colChannels.id +
-        ' categories=' +
-        colCategories.id,
-    )
+    // ---------- 2. relações, uma a uma ----------
+    const idChannels = app.findCollectionByNameOrId('channels').id
+    const idCategories = app.findCollectionByNameOrId('categories').id
 
-    // slug -> id da taxonomia, para casar `category_slugs` com a árvore real
-    let slugParaId = {}
-    try {
-      const cats = app.db().newQuery('SELECT id, slug FROM categories').all()
-      for (const c of cats) {
-        slugParaId[String(c.getString('slug')).toLowerCase()] = c.getString('id')
+    const relacoes = [
+      { name: 'owner', collectionId: '_pb_users_auth_', maxSelect: 1 },
+      { name: 'categories', collectionId: idCategories, maxSelect: 20 },
+      { name: 'target_channels', collectionId: idChannels, maxSelect: 20 },
+    ]
+    let mudou = false
+    for (const r of relacoes) {
+      if (col.fields.getByName(r.name)) continue
+      col.fields.add(
+        new RelationField({
+          name: r.name,
+          collectionId: r.collectionId,
+          maxSelect: r.maxSelect,
+          cascadeDelete: false,
+        }),
+      )
+      mudou = true
+    }
+    if (mudou) {
+      app.save(col)
+      col = app.findCollectionByNameOrId('content_pieces')
+      console.log('[0026] relações acrescentadas')
+    }
+
+    // ---------- 3. índices ----------
+    const temIndice = (nome) => {
+      for (const sql of col.indexes || []) {
+        if (String(sql).indexOf(nome) >= 0) return true
       }
-      console.log('[0026] taxonomia carregada: ' + cats.length + ' nós')
-    } catch (err) {
-      console.log('[0026] taxonomia não legível, categorias ficam vazias: ' + err)
+      return false
+    }
+    let idxMudou = false
+    if (!temIndice('idx_pieces_group_key')) {
+      col.addIndex('idx_pieces_group_key', true, 'group_key', '')
+      idxMudou = true
+    }
+    if (!temIndice('idx_pieces_owner')) {
+      col.addIndex('idx_pieces_owner', false, 'owner', '')
+      idxMudou = true
+    }
+    if (idxMudou) {
+      app.save(col)
+      console.log('[0026] índices criados')
     }
 
-    // ---------- 3. ler `publications` e agrupar ----------
-    // Leitura crua: não dispara hook de registro, e é só leitura.
+    // ---------- 4. ler `publications` e agrupar ----------
+    // Leitura crua (não dispara hook de registro) e só leitura.
     const linhas = app
       .db()
       .newQuery(
@@ -158,7 +149,19 @@ migrate(
       grupos[grupo].push(l)
     }
 
-    // ---------- 4. criar as peças ----------
+    // ---------- 5. taxonomia: slug -> id ----------
+    let slugParaId = {}
+    try {
+      const cats = app.db().newQuery('SELECT id, slug FROM categories').all()
+      for (const c of cats) {
+        slugParaId[String(c.getString('slug')).toLowerCase()] = c.getString('id')
+      }
+      console.log('[0026] taxonomia carregada: ' + cats.length + ' nós')
+    } catch (err) {
+      console.log('[0026] taxonomia não legível, categorias ficam vazias: ' + err)
+    }
+
+    // ---------- 6. criar as peças ----------
     let criadas = 0
     let existiam = 0
     const feitas = []
@@ -190,16 +193,15 @@ migrate(
         continue
       }
 
-      const p = new Record(colPieces)
+      const p = new Record(col)
       p.set('title', String(base.getString('title') || grupo))
       p.set('group_key', grupo)
       p.set('pillar', base.getString('pillar') || '')
-      // select vazio é aceito; relation vazia NÃO. Só setar o que existe.
+      // select vazio é aceito; relation vazia NÃO ("must be a pointer").
       const pilarGossip = base.getString('gossip_pillar')
       if (pilarGossip) p.set('gossip_pillar', pilarGossip)
       // campanha sai do prefixo do código: BF26-D1 -> BF26
-      const campanha = grupo.indexOf('-') > 0 ? grupo.split('-')[0] : ''
-      p.set('campaign', campanha)
+      p.set('campaign', grupo.indexOf('-') > 0 ? grupo.split('-')[0] : '')
       p.set('status', 'ativa')
       p.set(
         'notes',
@@ -228,16 +230,13 @@ migrate(
       }
       if (canais.length > 0) p.set('target_channels', canais)
 
-      try {
-        app.save(p)
-        criadas++
-        feitas.push(grupo + '(' + membros.length + ')')
-      } catch (err) {
-        throw new Error('[0026] falhou a peça ' + grupo + ': ' + err)
-      }
+      app.save(p)
+      criadas++
+      feitas.push(grupo + '(' + membros.length + ')')
     }
 
-    // ---------- 5. verificação read-back ----------
+    // ---------- 7. verificação read-back ----------
+    col = app.findCollectionByNameOrId('content_pieces')
     const total = app.db().newQuery('SELECT COUNT(*) AS n FROM content_pieces').one().getInt('n')
     const esperado = Object.keys(grupos).length
 
@@ -256,13 +255,16 @@ migrate(
     console.log('[0026] peças na tabela: ' + total)
     console.log('[0026] peças: ' + feitas.join(', '))
 
+    const precisa = ['title', 'group_key', 'owner', 'categories', 'target_channels']
+    for (const c of precisa) {
+      if (!col.fields.getByName(c)) {
+        throw new Error('[0026] campo ausente depois do save: ' + c)
+      }
+    }
     if (total !== esperado) {
       throw new Error(
         '[0026] verificação reprovada: esperava ' + esperado + ' peças, encontrei ' + total,
       )
-    }
-    if (total < linhas.length) {
-      console.log('[0026] ok: ' + linhas.length + ' execuções agrupadas em ' + total + ' peças')
     }
   },
   (app) => {
