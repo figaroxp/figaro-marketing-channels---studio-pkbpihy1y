@@ -101,7 +101,7 @@ migrate(
 
     // ---------- 2. semear as peças a partir de `publications` ----------
     // Leitura crua: não dispara hook de registro, e é só leitura.
-    const linhas = $app
+    const linhas = app
       .db()
       .newQuery(
         'SELECT id, title, tracking_code, pillar, gossip_pillar, category_slugs, ' +
@@ -116,7 +116,7 @@ migrate(
     // slug -> id da taxonomia, para casar `category_slugs` com a árvore real
     let slugParaId = {}
     try {
-      const cats = $app.db().newQuery('SELECT id, slug FROM categories').all()
+      const cats = app.db().newQuery('SELECT id, slug FROM categories').all()
       for (const c of cats) {
         slugParaId[String(c.getString('slug')).toLowerCase()] = c.getString('id')
       }
@@ -215,7 +215,7 @@ migrate(
     }
 
     // ---------- 3. verificação read-back ----------
-    const total = $app.db().newQuery('SELECT COUNT(*) AS n FROM content_pieces').one().getInt('n')
+    const total = app.db().newQuery('SELECT COUNT(*) AS n FROM content_pieces').one().getInt('n')
     const fonte = linhas.length
 
     console.log(
