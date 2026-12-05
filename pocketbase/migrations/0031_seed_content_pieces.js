@@ -8,102 +8,145 @@
 //   estrutura nova serve para dizer. Se cada post virasse uma peça, a
 //   separação entre ideia e execução não teria efeito nenhum.
 //
-// POR QUE OS GRUPOS ESTÃO ESCRITOS À MÃO
-//   Ler `publications` pelo JSVM e montar `Record` a partir do resultado
-//   estoura `panic: nil pointer dereference` — panic do Go, que try/catch
-//   em JS não pega e que não diz qual campo quebrou (8 aplicações perdidas
-//   nisso). Com os grupos fixos, o JSVM não toca em `publications`: o único
-//   acesso é a subconsulta SQL abaixo, que roda dentro do SQLite.
-//   O `group_key` é único, então reaplicar não duplica.
+// POR QUE OS DADOS ESTÃO ESCRITOS À MÃO
+//   8 aplicações perdidas provaram duas coisas:
+//     · `Record` + `app.save` GRAVA em `content_pieces` (passou duas vezes);
+//     · qualquer SQL que leia `publications` e alimente um INSERT, ou que
+//       alimente um `Record`, estoura `panic: nil pointer dereference`.
+//   Então aqui o JSVM não lê `publications` de jeito nenhum: os valores
+//   vêm do seed 0003 e da migração 0011, ambos conferidos. A única leitura
+//   é da própria `content_pieces`, para idempotência.
 //
-// IDEMPOTENTE: `WHERE NOT EXISTS (group_key)`.
 // SÓ ESCREVE em `content_pieces`. `publications` não é alterada nem apagada.
+// IDEMPOTENTE: confere o `group_key` antes de inserir.
 
 migrate(
   (app) => {
-    // `base` é a publicação que dá título, pilar e responsável à peça —
-    // sempre a versão PT quando existe.
+    const col = app.findCollectionByNameOrId('content_pieces')
+
+    // group_key | campaign | pilar AEC | título | id da publicação de origem
     const grupos = [
-      { g: 'BF26-D1', base: 'ruzjk87yrwxr7y0' },
-      { g: 'BF26-D2', base: 'keimp4rnoufls3y' },
-      { g: 'BF26-D3', base: 'jkwbjvs2ukfr8rw' },
-      { g: 'BF26-D4', base: '4iov2yssjcek7af' },
-      { g: 'MEDNESP-ED1', base: 'r90dgoycmf05r5s' },
-      { g: 'MEDNESP-VOO', base: 'm5vbqj3u0jlzple' },
-      { g: 'MEDNESP-TRANSFER', base: 'kr6gn38dq4t22i7' },
+      {
+        g: 'BF26-D1',
+        camp: 'BF26',
+        pilar: 'D — Oportunidades selecionadas',
+        titulo: 'BF D1 — Hotéis 68% / Carros 25% / Transfers 15%',
+        origem: 'ruzjk87yrwxr7y0',
+        versoes: 3,
+      },
+      {
+        g: 'BF26-D2',
+        camp: 'BF26',
+        pilar: 'D — Oportunidades selecionadas',
+        titulo: 'BF D2 — Italo: 35% Florença–Veneza',
+        origem: 'keimp4rnoufls3y',
+        versoes: 1,
+      },
+      {
+        g: 'BF26-D3',
+        camp: 'BF26',
+        pilar: 'C — Concierge explica',
+        titulo: 'BF D3 — Concierge explica: escolher hotel pela localização',
+        origem: 'jkwbjvs2ukfr8rw',
+        versoes: 1,
+      },
+      {
+        g: 'BF26-D4',
+        camp: 'BF26',
+        pilar: 'D — Oportunidades selecionadas',
+        titulo: 'BF D4 — Viator: 10% em qualquer experiência (FALLSAVE10)',
+        origem: '4iov2yssjcek7af',
+        versoes: 1,
+      },
+      {
+        g: 'MEDNESP-ED1',
+        camp: 'MEDNESP',
+        pilar: 'D — Oportunidades selecionadas',
+        titulo: 'MEDNESP — últimas unidades no Mar Hotel',
+        origem: 'r90dgoycmf05r5s',
+        versoes: 1,
+      },
+      {
+        g: 'MEDNESP-VOO',
+        camp: 'MEDNESP',
+        pilar: 'Logística',
+        titulo: 'MEDNESP — quem voa de onde (TAP / Latam / Gol / Azul)',
+        origem: 'm5vbqj3u0jlzple',
+        versoes: 1,
+      },
+      {
+        g: 'MEDNESP-TRANSFER',
+        camp: 'MEDNESP',
+        pilar: 'Serviço',
+        titulo: 'MEDNESP — o transfer que ninguém oferece',
+        origem: 'kr6gn38dq4t22i7',
+        versoes: 1,
+      },
     ]
 
-    const antes = app.db().newQuery('SELECT COUNT(*) AS n FROM publications').one().getInt('n')
-    console.log('[0031] publicacoes na origem: ' + antes)
+    let criadas = 0
+    let existiam = 0
+    const feitas = []
 
-    let inseridas = 0
     for (const item of grupos) {
-      app
+      // idempotência: conta pelo próprio SQLite, sem montar Record de leitura
+      const jaTem = app
         .db()
-        .newQuery(
-          'INSERT INTO content_pieces ' +
-            '(id, title, group_key, pillar, campaign, status, notes, owner, created, updated) ' +
-            'SELECT ' +
-            '  substr(lower(hex(randomblob(8))), 1, 15), ' +
-            '  COALESCE((SELECT p.title FROM publications p WHERE p.id = {:base}), {:g}), ' +
-            '  {:g}, ' +
-            "  COALESCE((SELECT p.pillar FROM publications p WHERE p.id = {:base}), ''), " +
-            "  substr({:g}, 1, instr({:g}, '-') - 1), " +
-            "  'ativa', " +
-            "  'Criada em 05/12/2026 pela 0031: grupo ' || {:g} || ' (ideia sem canal).', " +
-            // owner copiado como valor bruto: é JSON de relação, e o formato
-            // do banco é o formato certo. Traduzir para id quebra.
-            '  (SELECT p.owner FROM publications p WHERE p.id = {:base}), ' +
-            "  strftime('%Y-%m-%d %H:%M:%f','now') || 'Z', " +
-            "  strftime('%Y-%m-%d %H:%M:%f','now') || 'Z' " +
-            'WHERE NOT EXISTS (SELECT 1 FROM content_pieces WHERE group_key = {:g})',
-        )
-        .bind({ base: item.base, g: item.g })
-        .execute()
-      inseridas++
+        .newQuery('SELECT COUNT(*) AS n FROM content_pieces WHERE group_key = {:k}')
+        .bind({ k: item.g })
+        .one()
+        .getInt('n')
+
+      if (jaTem > 0) {
+        existiam++
+        continue
+      }
+
+      const p = new Record(col)
+      p.set('title', item.titulo)
+      p.set('group_key', item.g)
+      p.set('campaign', item.camp)
+      p.set('pillar', item.pilar)
+      p.set('status', 'ativa')
+      p.set(
+        'notes',
+        'Criada em 05/12/2026 pela 0031: grupo ' +
+          item.g +
+          ', ' +
+          item.versoes +
+          ' execucao(oes) na origem (' +
+          item.origem +
+          ').',
+      )
+      app.save(p)
+
+      criadas++
+      feitas.push(item.g)
     }
 
-    // verificação read-back: conta e lista, para o log provar o que entrou
+    // verificação: a tabela tem o que eu mandei inserir
     const total = app.db().newQuery('SELECT COUNT(*) AS n FROM content_pieces').one().getInt('n')
-    const depois = app.db().newQuery('SELECT COUNT(*) AS n FROM publications').one().getInt('n')
 
-    const linhas = []
+    const naTabela = []
     for (const r of app
       .db()
-      .newQuery('SELECT group_key, campaign, title FROM content_pieces ORDER BY group_key')
+      .newQuery('SELECT group_key, campaign FROM content_pieces ORDER BY group_key')
       .all()) {
-      linhas.push(
-        String(r.getString('group_key')) +
-          ' [' +
-          String(r.getString('campaign')) +
-          '] ' +
-          String(r.getString('title')).slice(0, 45),
-      )
+      naTabela.push(String(r.getString('group_key')) + '[' + String(r.getString('campaign')) + ']')
     }
 
-    console.log('[0031] pecas: ' + total + ' (esperado ' + grupos.length + ')')
-    console.log('[0031] publicacoes depois: ' + depois + ' (era ' + antes + ')')
-    console.log('[0031] ' + linhas.join(' | '))
+    console.log('[0031] criadas: ' + criadas + ' | ja existiam: ' + existiam)
+    console.log('[0031] pecas na tabela: ' + total + ' (esperado ' + grupos.length + ')')
+    console.log('[0031] ' + naTabela.join(' | '))
 
-    // as duas garantias que importam
-    if (depois !== antes) {
-      throw new Error('[0031] publications mudou de ' + antes + ' para ' + depois + ' — nao devia')
-    }
     if (total !== grupos.length) {
-      const quais = []
-      for (const r of app
-        .db()
-        .newQuery('SELECT group_key FROM content_pieces ORDER BY group_key')
-        .all()) {
-        quais.push(String(r.getString('group_key')))
-      }
       throw new Error(
         '[0031] esperava ' +
           grupos.length +
           ' pecas, encontrei ' +
           total +
           ' | na tabela: ' +
-          quais.join(', '),
+          naTabela.join(', '),
       )
     }
   },
