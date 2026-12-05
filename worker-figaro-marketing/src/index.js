@@ -5,7 +5,12 @@
 // DEPLOY: pasta `worker-figaro-marketing/` -> npx wrangler deploy
 // Segredos: HMAC_SECRET, SUPABASE_URL, SUPABASE_SERVICE_ROLE
 //
-// Sem dependências externas: sem npm install, sem bundler, sem Hono.
+// Rotas:
+//   GET  /                          health
+//   GET  /health/supabase           diagnóstico: fala com o Supabase de verdade
+//   POST /marketingchannels/commit  { publication } | { asset } | { metric }
+//
+// Sem dependências externas: sem npm install, sem bundler.
 // =====================================================================
 
 const PROFILE = 'marketingchannels'
@@ -72,16 +77,29 @@ function restHeaders(env, extra = {}) {
   }
 }
 
-async function restGet(env, table, query) {
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/${table}?${query}`, {
-    headers: restHeaders(env),
-  })
-  if (!res.ok) return []
+// Um restGet que devolve lista vazia em erro esconde a causa por horas.
+// Este devolve o dado E o diagnóstico.
+async function restGetDiag(env, table, query) {
   try {
-    return await res.json()
-  } catch (_) {
-    return []
+    const res = await fetch(`${env.SUPABASE_URL}/rest/v1/${table}?${query}`, {
+      headers: restHeaders(env),
+    })
+    const text = await res.text()
+    let data = []
+    try {
+      data = JSON.parse(text)
+    } catch (_) {
+      data = []
+    }
+    return { ok: res.ok, status: res.status, data, raw: String(text).slice(0, 500) }
+  } catch (err) {
+    return { ok: false, status: 0, data: [], raw: String(err) }
   }
+}
+
+async function restGet(env, table, query) {
+  const r = await restGetDiag(env, table, query)
+  return r.ok && Array.isArray(r.data) ? r.data : []
 }
 
 async function restInsert(env, table, row) {
@@ -100,13 +118,13 @@ async function restInsert(env, table, row) {
   } catch (_) {
     parsed = null
   }
-  return { status: res.status, rows: parsed, raw: text }
+  return { status: res.status, rows: parsed, raw: String(text).slice(0, 500) }
 }
 
 function pgCodeDe(rows, raw) {
   if (Array.isArray(rows) && rows.length > 0 && rows[0].code) return rows[0].code
   if (rows && rows.code) return rows.code
-  const m = /"code"\s*:\s*"(\w{5})"/.exec(raw || '')
+  const m = /"code"\s*:\s*"([A-Za-z0-9]{5})"/.exec(raw || '')
   return m ? m[1] : null
 }
 
@@ -170,6 +188,29 @@ function normalizarMetric(p) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
+
+    // ---------- diagnóstico ----------
+    if (request.method === 'GET' && url.pathname === '/health/supabase') {
+      const pronto = Boolean(env.HMAC_SECRET && env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE)
+      if (!pronto) return ok({ secrets_configured: false })
+
+      const canal = await restGetDiag(
+        env,
+        'channel',
+        'select=id,platform,editorial_line,locale&limit=5',
+      )
+      return ok({
+        secrets_configured: true,
+        supabase_url: env.SUPABASE_URL,
+        channel_query: {
+          ok: canal.ok,
+          status: canal.status,
+          rows: Array.isArray(canal.data) ? canal.data.length : 0,
+          sample: Array.isArray(canal.data) ? canal.data.slice(0, 5) : null,
+          upstream: canal.ok ? null : canal.raw,
+        },
+      })
+    }
 
     if (request.method === 'GET') {
       const pronto = Boolean(env.HMAC_SECRET && env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE)
@@ -287,20 +328,34 @@ export default {
             `platform=eq.${encodeURIComponent(p.channel_ref.platform)}` +
             `&editorial_line=eq.${encodeURIComponent(p.channel_ref.editorial_line || '')}` +
             `&locale=eq.${encodeURIComponent(p.channel_ref.locale || '')}&select=id`
-          const found = await restGet(env, 'channel', q)
-          if (found.length > 0) {
-            channelId = found[0].id
+          const found = await restGetDiag(env, 'channel', q)
+          if (found.ok && Array.isArray(found.data) && found.data.length > 0) {
+            channelId = found.data[0].id
+          } else if (!found.ok) {
+            // erro do Supabase NÃO é "canal não existe" — dizer qual é
+            return erro(
+              'SUPABASE_QUERY_FAILED',
+              'consulta de channel falhou (' + found.status + '): ' + found.raw,
+              String(found.status),
+              500,
+            )
           } else {
-            const { rows } = await restInsert(env, 'channel', {
+            const { rows, raw } = await restInsert(env, 'channel', {
               platform: p.channel_ref.platform,
               editorial_line: p.channel_ref.editorial_line || '',
               locale: p.channel_ref.locale || 'pt-BR',
             })
             if (Array.isArray(rows) && rows.length > 0) channelId = rows[0].id
+            if (!channelId) {
+              return erro('CHANNEL_CREATE_FAILED', 'criar channel falhou: ' + raw, null, 500)
+            }
           }
         }
         if (!channelId) {
-          return erro('CHANNEL_REF_UNRESOLVED', 'channel_ref não resolveu para channel_id.')
+          return erro(
+            'CHANNEL_REF_UNRESOLVED',
+            'channel_ref ausente no payload. Diagnóstico em GET /health/supabase.',
+          )
         }
 
         let assetId = null

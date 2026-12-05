@@ -1,8 +1,14 @@
 // Configuração declarativa dos módulos do Studio.
 //
-// ATUALIZADO 03/12/2026 (migrações 0018–0022): identificadores em INGLÊS,
-// conforme a regra geral da Figaro XP. Os RÓTULOS continuam em pt-BR — são a
-// interface que a pessoa lê, não o banco.
+// 05/12/2026 — CORREÇÃO DE ALINHAMENTO COM O BANCO.
+// O frontend oferecia valores em inglês ('approved', 'attract', 'concierge') e
+// o banco declara os valores em português ('aprovado', 'Atrair', 'Concierge').
+// Resultado: o Select não reconhecia o valor gravado e mostrava vazio; ao
+// salvar, o PATCH era recusado com validation_invalid_value. Todo select
+// abaixo foi conferido campo a campo contra o banco.
+//
+// Identificadores (coleção, campo) em INGLÊS; valores de select em pt-BR,
+// porque são rótulo de interface — regra do Daniel.
 export type CampoTipo =
   | 'text'
   | 'textarea'
@@ -43,7 +49,7 @@ export interface ModuloConfig {
 }
 
 const PILARES = ['LIVE', 'NIGHTLIFE', 'TOURISM', 'TRAVEL', 'GASTRONOMY', 'BOTTEGA 15']
-const LENTES = ['past', 'present', 'future']
+const LENTES = ['passado', 'presente', 'futuro']
 const PLATAFORMAS = [
   'WhatsApp',
   'Instagram',
@@ -64,7 +70,7 @@ export const LOCAIS_LISTA = LOCAIS
 export const LENTES_LISTA = LENTES
 export const MERCADOS_LISTA = MERCADOS
 
-const STATUS_PUBLICACAO = ['draft', 'approved', 'published', 'discarded']
+const STATUS_PUBLICACAO = ['rascunho', 'aprovado', 'publicado', 'descartado']
 
 export const MODULOS: Record<string, ModuloConfig> = {
   channels: {
@@ -103,7 +109,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
         nome: 'channel_type',
         rotulo: 'Tipo',
         tipo: 'select',
-        opcoes: ['general', 'event', 'niche'],
+        opcoes: ['geral', 'evento', 'nicho'],
       },
       { nome: 'handle', rotulo: 'Handle', tipo: 'text' },
       { nome: 'url', rotulo: 'URL', tipo: 'url', larga: true },
@@ -150,19 +156,19 @@ export const MODULOS: Record<string, ModuloConfig> = {
         nome: 'aec_goal',
         rotulo: 'Objetivo AEC',
         tipo: 'select',
-        opcoes: ['attract', 'engage', 'convert'],
+        opcoes: ['Atrair', 'Engajar', 'Converter'],
       },
       {
         nome: 'funnel_stage',
         rotulo: 'Estágio do funil',
         tipo: 'select',
-        opcoes: ['top', 'middle', 'bottom', 'closing'],
+        opcoes: ['Topo', 'Meio', 'Fundo', 'Fechamento'],
       },
       {
         nome: 'click_destination',
         rotulo: 'Destino do clique',
         tipo: 'select',
-        opcoes: ['concierge', 'platform', 'affiliate', 'none'],
+        opcoes: ['Concierge', 'Platform', 'Afiliado', 'Nenhum'],
       },
       {
         nome: 'status',
@@ -175,7 +181,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
         nome: 'validation',
         rotulo: 'Validação',
         tipo: 'select',
-        opcoes: ['confirmed', 'under_review', 'pending'],
+        opcoes: ['confirmado', 'em análise', 'pendente'],
       },
       { nome: 'source', rotulo: 'Fonte', tipo: 'textarea', larga: true },
       { nome: 'notes', rotulo: 'Observações', tipo: 'textarea', larga: true },
@@ -212,7 +218,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
         rotulo: 'Tipo de benefício',
         tipo: 'select',
         obrigatorio: true,
-        opcoes: ['guest_discount', 'b2b_commission', 'courtesy', 'raffle_incentive'],
+        opcoes: ['Desconto ao guest', 'Comissão B2B', 'Cortesia', 'Sorteio/Incentivo'],
       },
       { nome: 'category_slug', rotulo: 'Categoria', tipo: 'text' },
       { nome: 'book_by', rotulo: 'Reservar até', tipo: 'data' },
@@ -222,13 +228,13 @@ export const MODULOS: Record<string, ModuloConfig> = {
         nome: 'source_kind',
         rotulo: 'Origem',
         tipo: 'select',
-        opcoes: ['partner_email', 'affiliate_portal', 'web', 'partner_direct'],
+        opcoes: ['E-mail', 'Portal de afiliado', 'Web', 'Direto do partner'],
       },
       {
         nome: 'status',
         rotulo: 'Status',
         tipo: 'select',
-        opcoes: ['new', 'used', 'expired', 'discarded'],
+        opcoes: ['novo', 'usado', 'expirado', 'descartado'],
       },
       { nome: 'used_at', rotulo: 'Usado em', tipo: 'data' },
     ],
@@ -295,7 +301,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
         nome: 'signal_source',
         rotulo: 'Origem do sinal',
         tipo: 'select',
-        opcoes: ['figaro_trend', 'engagement', 'source', 'manual'],
+        opcoes: ['figaro_trend', 'engajamento', 'fonte', 'manual'],
       },
       { nome: 'signal_detail', rotulo: 'Detalhe do sinal', tipo: 'textarea', larga: true },
       {
@@ -303,7 +309,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
         rotulo: 'Status',
         tipo: 'select',
         obrigatorio: true,
-        opcoes: ['suggested', 'approved', 'testing', 'core_approved', 'discarded'],
+        opcoes: ['sugerida', 'aprovada', 'em teste', 'aprovada Core', 'descartada'],
       },
       { nome: 'week', rotulo: 'Semana', tipo: 'data' },
       { nome: 'discard_reason', rotulo: 'Motivo do descarte', tipo: 'textarea', larga: true },
@@ -373,7 +379,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
         rotulo: 'Status',
         tipo: 'select',
         obrigatorio: true,
-        opcoes: ['brief', 'draft', 'testing', 'core_ready', 'published', 'archived'],
+        opcoes: ['pauta', 'rascunho', 'em teste', 'pronto Core', 'publicado', 'arquivado'],
       },
       {
         nome: 'core_status',
@@ -425,7 +431,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
         rotulo: 'Status',
         tipo: 'select',
         obrigatorio: true,
-        opcoes: ['machine', 'reviewed', 'approved', 'problem'],
+        opcoes: ['machine', 'revisado', 'aprovado', 'com problema'],
       },
       { nome: 'adjustments', rotulo: 'Ajustes', tipo: 'textarea', larga: true },
       { nome: 'reviewed_at', rotulo: 'Revisado em', tipo: 'data' },
@@ -588,7 +594,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
         rotulo: 'Tipo',
         tipo: 'select',
         obrigatorio: true,
-        opcoes: ['canonical', 'forbidden', 'do_not_translate', 'official_title', 'pillar'],
+        opcoes: ['não-traduzir', 'canônico', 'proibido', 'título oficial', 'pilar'],
       },
       { nome: 'canonical_term', rotulo: 'Equivalente canônico', tipo: 'text' },
       { nome: 'locale', rotulo: 'Idioma', tipo: 'select', opcoes: LOCAIS },
