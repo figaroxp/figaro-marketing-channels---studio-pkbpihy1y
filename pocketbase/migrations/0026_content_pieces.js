@@ -41,8 +41,8 @@ migrate(
         listRule: "@request.auth.id != ''",
         viewRule: "@request.auth.id != ''",
         createRule: "@request.auth.id != ''",
-        updateRule: "owner = @request.auth.id || @request.auth.role = 'admin'",
-        deleteRule: "owner = @request.auth.id || @request.auth.role = 'admin'",
+        updateRule: "@request.auth.id != ''",
+        deleteRule: "@request.auth.id != ''",
         fields: [
           { name: 'title', type: 'text', required: true },
           { name: 'summary', type: 'text' },
@@ -99,6 +99,14 @@ migrate(
       col = app.findCollectionByNameOrId('content_pieces')
       console.log('[0026] relações acrescentadas')
     }
+
+    // as regras de dono só podem ser escritas DEPOIS que o campo `owner`
+    // existe: o save valida a regra contra os campos na mesma hora.
+    col.updateRule = "owner = @request.auth.id || @request.auth.role = 'admin'"
+    col.deleteRule = "owner = @request.auth.id || @request.auth.role = 'admin'"
+    app.save(col)
+    col = app.findCollectionByNameOrId('content_pieces')
+    console.log('[0026] relações e regras de dono aplicadas')
 
     // ---------- 3. índices ----------
     const temIndice = (nome) => {
