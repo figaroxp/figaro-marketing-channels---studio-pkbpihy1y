@@ -10,17 +10,30 @@
 //   com group_key = próprio id, para não se juntar a nada por acidente.
 //
 // SÓ LÊ `publications`. Não altera nem apaga. A 0031 é que aposenta.
+//
+// TÉCNICA: cada `set` passa por um auxiliar que, se falhar, diz QUAL campo
+// falhou. O erro genérico "Invalid variable type: must be a pointer" não
+// aponta o campo, e bissectar no escuro custa um apply por tentativa.
 
 migrate(
   (app) => {
     const col = app.findCollectionByNameOrId('content_pieces')
+
+    // auxiliar: seta e, se der erro, nomeia o campo
+    const definir = (rec, campo, valor) => {
+      try {
+        rec.set(campo, valor)
+      } catch (err) {
+        throw new Error('[0028] campo "' + campo + '" recusou o valor: ' + err)
+      }
+    }
 
     // taxonomia: slug -> id, para casar o texto livre com a árvore de 711 nós
     let slugParaId = {}
     try {
       const cats = app.db().newQuery('SELECT id, slug FROM categories').all()
       for (const c of cats) {
-        slugParaId[String(c.getString('slug')).toLowerCase()] = c.getString('id')
+        slugParaId[String(c.getString('slug')).toLowerCase()] = String(c.getString('id'))
       }
       console.log('[0028] taxonomia carregada: ' + cats.length + ' nos')
     } catch (err) {
@@ -44,7 +57,7 @@ migrate(
         grupo = code.replace(/-(PT|EN|IT|DE|FR|ES)(?=-|$)/i, '')
         if (grupo === code) semCodigo++
       } else {
-        grupo = 'pb:' + l.getString('id')
+        grupo = 'pb:' + String(l.getString('id'))
         semCodigo++
       }
       if (!grupos[grupo]) grupos[grupo] = []
@@ -61,11 +74,11 @@ migrate(
       // título: o do PT quando existir, senão o primeiro do grupo
       let base = membros[0]
       for (const m of membros) {
-        const idCanal = m.getString('channel')
-        if (!idCanal) continue
+        const idCanal = String(m.getString('channel') || '')
+        if (idCanal === '') continue
         try {
           const ch = app.findRecordById('channels', idCanal)
-          if (ch.getString('locale') === 'pt-BR') {
+          if (String(ch.getString('locale')) === 'pt-BR') {
             base = m
             break
           }
@@ -82,40 +95,80 @@ migrate(
       }
 
       const p = new Record(col)
-      p.set('title', String(base.getString('title') || grupo))
-      p.set('group_key', grupo)
-      p.set('pillar', base.getString('pillar') || '')
-      // select vazio é aceito; relation vazia NÃO ("must be a pointer")
-      const pilarGossip = base.getString('gossip_pillar')
-      if (pilarGossip) p.set('gossip_pillar', pilarGossip)
-      p.set('campaign', grupo.indexOf('-') > 0 ? grupo.split('-')[0] : '')
-      p.set('status', 'ativa')
-      p.set(
+
+      // --- campos de texto e select (todos com String explícito) ---
+      definir(p, 'title', String(base.getString('title') || grupo))
+      definir(p, 'group_key', String(grupo))
+      definir(p, 'pillar', String(base.getString('pillar') || ''))
+      const pilarGossip = String(base.getString('gossip_pillar') || '')
+      if (pilarGossip !== '') definir(p, 'gossip_pillar', pilarGossip)
+      definir(p, 'campaign', grupo.indexOf('-') > 0 ? grupo.split('-')[0] : '')
+      definir(p, 'status', 'ativa')
+      definir(
+        p,
         'notes',
         'Criada em 05/12/2026 pela 0028 a partir de ' + membros.length + ' publicacao(oes).',
       )
 
-      const dono = base.getString('owner')
-      if (dono) p.set('owner', dono)
+      // --- relação simples ---
+      const dono = String(base.getString('owner') || '')
+      if (dono !== '') definir(p, 'owner', dono)
 
+      // --- relações múltiplas: array de string JS puro ---
       const cats = []
       const texto = String(base.getString('category_slugs') || '')
       for (const pedaco of texto.split(/[,;]/)) {
         const slug = pedaco.trim().toLowerCase()
         if (slug !== '' && slugParaId[slug] && cats.indexOf(slugParaId[slug]) === -1) {
-          cats.push(slugParaId[slug])
+          cats.push(String(slugParaId[slug]))
         }
       }
-      if (cats.length > 0) p.set('categories', cats)
 
       const canais = []
       for (const m of membros) {
-        const idCanal = m.getString('channel')
-        if (idCanal !== '' && canais.indexOf(idCanal) === -1) canais.push(idCanal)
+        const idCanal = String(m.getString('channel') || '')
+        if (idCanal !== '' && canais.indexOf(idCanal) === -1) canais.push(String(idCanal))
       }
-      if (canais.length > 0) p.set('target_channels', canais)
 
-      app.save(p)
+      // grava primeiro sem relação: se o save passar, o problema é a relação
+      try {
+        app.save(p)
+      } catch (err) {
+        throw new Error('[0028] save sem relacoes falhou em ' + grupo + ': ' + err)
+      }
+
+      let relOk = true
+      if (dono !== '') {
+        try {
+          p.set('owner', dono)
+        } catch (err) {
+          relOk = false
+          console.log('[0028] ' + grupo + ': owner recusado -> ' + err)
+        }
+      }
+      if (cats.length > 0) {
+        try {
+          p.set('categories', cats)
+        } catch (err) {
+          relOk = false
+          console.log('[0028] ' + grupo + ': categories recusado -> ' + err)
+        }
+      }
+      if (canais.length > 0) {
+        try {
+          p.set('target_channels', canais)
+        } catch (err) {
+          relOk = false
+          console.log('[0028] ' + grupo + ': target_channels recusado -> ' + err)
+        }
+      }
+
+      if (relOk) {
+        app.save(p)
+      } else {
+        console.log('[0028] ' + grupo + ' gravada SEM relacoes (a 0029 preenche)')
+      }
+
       criadas++
       feitas.push(grupo + '(' + membros.length + ')')
     }
@@ -144,7 +197,7 @@ migrate(
     }
   },
   (app) => {
-    const apagar = app.db().newQuery('DELETE FROM content_pieces').execute()
+    app.db().newQuery('DELETE FROM content_pieces').execute()
     console.log('[0028] rollback: pecas removidas')
   },
 )
