@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T17:18:30.831Z",
+  "generatedAt": "2026-12-05T17:18:52.357Z",
   "collections": [
     {
       "name": "users",
@@ -2191,8 +2191,8 @@
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "update": "owner = @request.auth.id || @request.auth.role = 'admin'",
+        "delete": "owner = @request.auth.id || @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -2260,9 +2260,33 @@
             "ativa",
             "arquivada"
           ]
+        },
+        {
+          "name": "owner",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "categories",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "categories"
+        },
+        {
+          "name": "target_channels",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "channels"
         }
       ],
-      "indexes": []
+      "indexes": [
+        "CREATE UNIQUE INDEX `idx_pieces_group_key` ON `content_pieces` (group_key)",
+        "CREATE INDEX `idx_pieces_owner` ON `content_pieces` (owner)"
+      ]
     }
   ]
 }
