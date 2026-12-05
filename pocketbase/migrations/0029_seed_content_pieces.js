@@ -11,14 +11,30 @@
 //
 // SÓ LÊ `publications`. Não altera nem apaga.
 //
-// DIAGNÓSTICO: todo erro sai com o grupo, o campo e o valor que falhou,
-// porque "Invalid variable type: must be a pointer" não diz nada sozinho.
+// ARMADILHA QUE CUSTOU 5 TENTATIVAS (não repetir):
+//   Em SQL cru (`app.db().newQuery(...)`), a coluna de um campo de RELAÇÃO
+//   vem como o valor do banco — um JSON array, tipo `["abc123"]` — e NÃO
+//   como o id. `row.getString('owner')` devolve `["abc123"]` com os
+//   colchetes. Passar isso para uma relação dá
+//   "Invalid variable type: must be a pointer", que é um PANIC do Go:
+//   ele NÃO é capturável por try/catch em JS, por isso o erro aparecia
+//   sempre cru, sem a mensagem do meu wrapper.
+//   Solução: SQL cru só para descobrir os ids; o registro é carregado com
+//   `app.findRecordById`, e aí os getters devolvem o id limpo.
 
 migrate(
   (app) => {
     const col = app.findCollectionByNameOrId('content_pieces')
 
-    // taxonomia: slug -> id, para casar o texto livre com a árvore de 711 nós
+    const definir = (p, campo, valor) => {
+      try {
+        p.set(campo, valor)
+      } catch (err) {
+        throw new Error('[0029] campo ' + campo + ' valor ' + JSON.stringify(valor) + ' -> ' + err)
+      }
+    }
+
+    // taxonomia: slug -> id
     let slugParaId = {}
     try {
       const cats = app.db().newQuery('SELECT id, slug FROM categories').all()
@@ -30,30 +46,40 @@ migrate(
       console.log('[0029] taxonomia ilegivel: ' + err)
     }
 
-    const linhas = app
-      .db()
-      .newQuery(
-        'SELECT id, title, tracking_code, pillar, gossip_pillar, category_slugs, ' +
-          'channel, owner FROM publications',
-      )
-      .all()
+    // 1) SQL cru SÓ para os ids das publicações
+    const ids = []
+    const cru = app.db().newQuery('SELECT id FROM publications').all()
+    for (const r of cru) ids.push(String(r.getString('id')))
+    console.log('[0029] publicacoes encontradas: ' + ids.length)
 
+    // 2) carrega cada uma pelo próprio PocketBase (getters confiáveis)
+    const registros = []
+    for (const id of ids) {
+      try {
+        registros.push(app.findRecordById('publications', id))
+      } catch (err) {
+        console.log('[0029] publicacao ' + id + ' ilegivel: ' + err)
+      }
+    }
+
+    // 3) agrupa
     const grupos = {}
     let semCodigo = 0
-    for (const l of linhas) {
+    for (const l of registros) {
       const code = String(l.getString('tracking_code') || '').trim()
       let grupo
       if (code !== '') {
         grupo = code.replace(/-(PT|EN|IT|DE|FR|ES)(?=-|$)/i, '')
         if (grupo === code) semCodigo++
       } else {
-        grupo = 'pb:' + String(l.getString('id'))
+        grupo = 'pb:' + l.id
         semCodigo++
       }
       if (!grupos[grupo]) grupos[grupo] = []
       grupos[grupo].push(l)
     }
 
+    // 4) cria as peças
     let criadas = 0
     let existiam = 0
     const feitas = []
@@ -85,35 +111,16 @@ migrate(
       }
 
       const p = new Record(col)
-
-      // grava tudo com o valor do log junto, para o erro ser útil
-      const definir = (campo, valor) => {
-        try {
-          p.set(campo, valor)
-        } catch (err) {
-          throw new Error(
-            '[0029] grupo ' +
-              grupo +
-              ' | campo ' +
-              campo +
-              ' | valor ' +
-              JSON.stringify(valor) +
-              ' | ' +
-              err,
-          )
-        }
-      }
-
-      definir('title', String(base.getString('title') || grupo))
-      definir('group_key', String(grupo))
-      definir('pillar', String(base.getString('pillar') || ''))
+      definir(p, 'title', String(base.getString('title') || grupo))
+      definir(p, 'group_key', String(grupo))
+      definir(p, 'pillar', String(base.getString('pillar') || ''))
       const pilarGossip = String(base.getString('gossip_pillar') || '')
-      if (pilarGossip !== '') definir('gossip_pillar', pilarGossip)
-      definir('campaign', grupo.indexOf('-') > 0 ? grupo.split('-')[0] : '')
-      definir('status', 'ativa')
+      if (pilarGossip !== '') definir(p, 'gossip_pillar', pilarGossip)
+      definir(p, 'campaign', grupo.indexOf('-') > 0 ? grupo.split('-')[0] : '')
+      definir(p, 'status', 'ativa')
 
       const dono = String(base.getString('owner') || '')
-      if (dono !== '') definir('owner', dono)
+      if (dono !== '') definir(p, 'owner', dono)
 
       const cats = []
       const texto = String(base.getString('category_slugs') || '')
@@ -123,41 +130,31 @@ migrate(
           cats.push(String(slugParaId[slug]))
         }
       }
-      if (cats.length > 0) definir('categories', cats)
+      if (cats.length > 0) definir(p, 'categories', cats)
 
       const canais = []
       for (const m of membros) {
         const idCanal = String(m.getString('channel') || '')
         if (idCanal !== '' && canais.indexOf(idCanal) === -1) canais.push(String(idCanal))
       }
-      if (canais.length > 0) definir('target_channels', canais)
+      if (canais.length > 0) definir(p, 'target_channels', canais)
 
       try {
         app.save(p)
       } catch (err) {
-        throw new Error(
-          '[0029] SAO do grupo ' +
-            grupo +
-            ' | dono=' +
-            JSON.stringify(dono) +
-            ' | cats=' +
-            JSON.stringify(cats) +
-            ' | canais=' +
-            JSON.stringify(canais) +
-            ' | ' +
-            err,
-        )
+        throw new Error('[0029] save do grupo ' + grupo + ' -> ' + err)
       }
       criadas++
       feitas.push(grupo + '(' + membros.length + ')')
     }
 
+    // 5) verificação
     const total = app.db().newQuery('SELECT COUNT(*) AS n FROM content_pieces').one().getInt('n')
     const esperado = Object.keys(grupos).length
 
     console.log(
       '[0029] publicacoes: ' +
-        linhas.length +
+        registros.length +
         ' | grupos: ' +
         esperado +
         ' | criadas: ' +
