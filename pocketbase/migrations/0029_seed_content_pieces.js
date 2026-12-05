@@ -101,11 +101,16 @@ migrate(
         } catch (_) {}
       }
 
-      let existente = null
-      try {
-        existente = app.findFirstRecordByData('content_pieces', 'group_key', grupo)
-      } catch (_) {}
-      if (existente) {
+      // idempotência: uma peça por group_key
+      // NÃO usar findFirstRecordByData com group_key: quando não acha, em vez
+      // de devolver erro em JS ele estoura panic do Go (não capturável).
+      const jaTem = app
+        .db()
+        .newQuery('SELECT COUNT(*) AS n FROM content_pieces WHERE group_key = {:k}')
+        .bind({ k: grupo })
+        .one()
+        .getInt('n')
+      if (jaTem > 0) {
         existiam++
         continue
       }
