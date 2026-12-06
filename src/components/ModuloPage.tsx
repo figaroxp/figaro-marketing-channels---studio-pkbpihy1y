@@ -61,8 +61,13 @@ const fmtUrl = (u?: string) => {
  * O `termo` que existia aqui era do esquema anterior à migração 0018 e
  * fazia a opção aparecer vazia nos selects de relação.
  */
-const rotuloDe = (registro: Any, campo?: string) =>
-  registro[campo ?? 'title'] ?? registro.label_pt ?? registro.name ?? registro.id
+const rotuloDe = (registro: Any, campo?: string) => {
+  const base = registro[campo ?? 'title'] ?? registro.label_pt ?? registro.name ?? registro.id
+  // Canal: o `code` sozinho fica ambíguo assim que entra outra plataforma
+  // (dois "PT" de plataformas diferentes). Mostra "PT · WhatsApp".
+  if (campo === 'code' && registro.platform) return String(base) + ' · ' + registro.platform
+  return base
+}
 
 /** Renderiza o valor de uma coluna da lista conforme o campo. */
 function ValorCelula({
@@ -100,9 +105,8 @@ function ValorCelula({
 
   if (campo?.tipo === 'categorias_multi') {
     const ids: string[] = bruto || []
-    // Corrigido 06/12: a coleção é `categories` e o rótulo é `label_pt`
-    // (o antigo `categorias`/`rotulo_pt` sumiu na migração 0018 e o badge
-    // saía em branco).
+    // A coleção é `categories` e o rótulo é `label_pt` (o antigo
+    // `categorias`/`rotulo_pt` sumiu na migração 0018 e o badge saía branco).
     const nos = ((registro.expand?.categories as Any[] | undefined) || []).filter((c) =>
       ids.includes(c.id),
     )
@@ -145,10 +149,33 @@ function ValorCelula({
     )
   }
   if (campo?.tipo === 'select') {
+    // O banco guarda o identificador (inglês); a tela mostra o rótulo (pt-BR).
+    const visivel = campo.opcoesRotulo?.[String(bruto)] ?? bruto
     return (
       <Badge variant="outline" className="whitespace-nowrap border-red-200 bg-red-50 text-red-700">
-        {bruto}
+        {visivel}
       </Badge>
+    )
+  }
+  // Canal (ou qualquer campo de relação cujo rótulo carrega plataforma).
+  if (col === 'target_channels') {
+    const ids: string[] = bruto || []
+    const canais = ((registro.expand?.target_channels as Any[] | undefined) || []).filter((c) =>
+      ids.includes(c.id),
+    )
+    if (!canais.length) return <span>—</span>
+    return (
+      <div className="flex max-w-[280px] flex-wrap gap-1">
+        {canais.map((c) => (
+          <Badge
+            key={c.id}
+            variant="outline"
+            className="whitespace-nowrap border-neutral-200 bg-neutral-50 font-normal text-neutral-700"
+          >
+            {String(c.code) + ' · ' + String(c.platform)}
+          </Badge>
+        ))}
+      </div>
     )
   }
   return <span className="block max-w-[260px] truncate">{String(bruto)}</span>
@@ -269,12 +296,16 @@ function FormRegistro({
                     {c.tipo === 'select' ? (
                       <Select value={(v as string) || undefined} onValueChange={set}>
                         <SelectTrigger id={id} className="w-full">
-                          <SelectValue placeholder="Selecione" />
+                          {/* A tela mostra o rótulo em português do valor
+                              gravado em inglês. */}
+                          <SelectValue placeholder="Selecione">
+                            {c.opcoesRotulo?.[String(v)] ?? (v as string) ?? undefined}
+                          </SelectValue>
                         </SelectTrigger>
                         <SelectContent>
                           {(c.opcoes || []).map((op) => (
                             <SelectItem key={op} value={op}>
-                              {op}
+                              {c.opcoesRotulo?.[op] ?? op}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -478,6 +509,15 @@ function PaginaModulo({ config }: { config: ModuloConfig }) {
     return mapa
   }, [config])
 
+  // Rótulo em português para o valor em inglês gravado no banco.
+  const rotulosFiltro = useMemo(() => {
+    const mapa: Record<string, Record<string, string>> = {}
+    for (const f of config.filtros) {
+      mapa[f] = config.campos.find((c) => c.nome === f)?.opcoesRotulo || {}
+    }
+    return mapa
+  }, [config])
+
   const rotuloColuna = (col: string) =>
     config.campos.find((c) => c.nome === col)?.rotulo ?? col.replace(/_/g, ' ')
 
@@ -516,7 +556,7 @@ function PaginaModulo({ config }: { config: ModuloConfig }) {
                   <SelectItem value="todos">Todos</SelectItem>
                   {(opcoesFiltro[f] || []).map((op) => (
                     <SelectItem key={op} value={op}>
-                      {op}
+                      {rotulosFiltro[f]?.[op] ?? op}
                     </SelectItem>
                   ))}
                 </SelectContent>
