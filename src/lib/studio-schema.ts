@@ -695,7 +695,6 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { nome: 'ai_tool', rotulo: 'Ferramenta de IA', tipo: 'text' },
       { nome: 'alt', rotulo: 'Alt', tipo: 'text', larga: true },
       { nome: 'caption', rotulo: 'Legenda', tipo: 'textarea', larga: true },
-      { nome: 'sha256_hash', rotulo: 'Hash SHA-256', tipo: 'text', sistema: true },
       { nome: 'categories', rotulo: 'Categorias', tipo: 'categorias_multi' },
     ],
   },
