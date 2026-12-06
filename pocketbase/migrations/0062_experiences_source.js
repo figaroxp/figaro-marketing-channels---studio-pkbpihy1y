@@ -36,6 +36,15 @@
 // Então `status` NÃO é removido. Ele nasceu na 0061 e fica.
 // Os dois convivem: uma experiência pode ser `affiliate` e estar `inativa`
 // porque o partner esgotou — e isso é exatamente o que a peça precisa saber.
+// Com o status, o seletor de Experiência em Ofertas barra a inativa: ninguém
+// faz conteúdo para experiência esgotada ou expirada.
+//
+// ─────────────────────────────────────────────────────────────────────
+// ARMADILHA (custou uma aplicação em 06/12)
+// ─────────────────────────────────────────────────────────────────────
+// `SelectField.values` é PROPRIEDADE (o array), não método. `campo.values()`
+// estoura "Not a function: core,partner_api,affiliate" e a migração inteira
+// não aplica. Leia `campo.values` direto.
 
 migrate(
   (app) => {
@@ -71,7 +80,8 @@ migrate(
 
     const campo = depois.fields.getByName('source')
     if (campo) {
-      const valores = campo.values() || []
+      // propriedade, NÃO método
+      const valores = campo.values || []
       const faltando = ['core', 'partner_api', 'affiliate'].filter((v) => valores.indexOf(v) === -1)
       if (faltando.length) {
         problemas.push('valores ausentes em source: ' + faltando.join(','))
@@ -81,7 +91,7 @@ migrate(
     // status tem de continuar aceitando os dois valores que a tela oferece
     const campoStatus = depois.fields.getByName('status')
     if (campoStatus) {
-      const valoresStatus = campoStatus.values() || []
+      const valoresStatus = campoStatus.values || []
       const faltandoStatus = ['ativa', 'inativa'].filter((v) => valoresStatus.indexOf(v) === -1)
       if (faltandoStatus.length) {
         problemas.push('status perdeu valores: ' + faltandoStatus.join(','))
