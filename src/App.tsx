@@ -39,26 +39,47 @@ const queryClient = new QueryClient({
   },
 })
 
+/** Enquanto a sessão guardada é conferida contra o servidor. */
+function TelaVerificando() {
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-neutral-50">
+      <p className="text-sm text-muted-foreground">Verificando a sessão…</p>
+    </div>
+  )
+}
+
 // Todas as rotas do Studio ficam atrás do login: sem sessão válida, qualquer
 // caminho cai na tela de autenticação (a rota / nunca abre sem sessão).
+//
+// A espera por `verificando` não é cosmética: o token guardado pode ser
+// recusado pelo servidor (acontece quando a senha é trocada, porque o
+// PocketBase gira o tokenKey). Sem conferir, a pessoa fica "dentro" com uma
+// sessão morta e todas as listas voltam vazias — sem erro nenhum na tela.
 function RequireAuth({ children }: { children: ReactNode }) {
-  const { user } = useAuth()
+  const { user, verificando } = useAuth()
+  if (verificando) return <TelaVerificando />
   if (!user) return <Navigate to="/login" replace />
   return <>{children}</>
 }
 
 // Módulo Equipe: só perfil admin entra; os demais voltam ao painel.
 function RequireAdmin({ children }: { children: ReactNode }) {
-  const { user } = useAuth()
+  const { user, verificando } = useAuth()
+  if (verificando) return <TelaVerificando />
   if (!user?.isAdmin) return <Navigate to="/" replace />
   return <>{children}</>
 }
 
 function RotasStudio() {
-  const { user } = useAuth()
+  const { user, verificando } = useAuth()
   return (
     <Routes>
-      <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
+      <Route
+        path="/login"
+        element={
+          verificando ? <TelaVerificando /> : user ? <Navigate to="/" replace /> : <LoginPage />
+        }
+      />
       <Route
         element={
           <RequireAuth>
