@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T20:12:10.073Z",
+  "generatedAt": "2026-12-06T20:21:31.439Z",
   "collections": [
     {
       "name": "users",
@@ -576,6 +576,39 @@
           "type": "text",
           "required": false,
           "system": false
+        },
+        {
+          "name": "variant",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "variants"
+        },
+        {
+          "name": "locale",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "pt-BR",
+            "en",
+            "it",
+            "es",
+            "fr",
+            "de"
+          ]
+        },
+        {
+          "name": "core_article_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "core_url",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -1020,6 +1053,68 @@
           "required": false,
           "system": false,
           "collectionRef": "categories"
+        },
+        {
+          "name": "pillar",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "inspiration",
+            "culture",
+            "concierge",
+            "opportunities",
+            "inside"
+          ]
+        },
+        {
+          "name": "locale",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "pt-BR",
+            "en",
+            "it",
+            "es",
+            "fr",
+            "de"
+          ]
+        },
+        {
+          "name": "window_start",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "window_end",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "due_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "priority",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "alta",
+            "média",
+            "baixa"
+          ]
+        },
+        {
+          "name": "keywords",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -1310,6 +1405,41 @@
           "required": false,
           "system": false,
           "collectionRef": "categories"
+        },
+        {
+          "name": "meta_description",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "author_key",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "figaro",
+            "figaro-ai"
+          ]
+        },
+        {
+          "name": "piece",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "content_pieces"
+        },
+        {
+          "name": "country_code",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "city_slug",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -1608,6 +1738,48 @@
           "type": "date",
           "required": false,
           "system": false
+        },
+        {
+          "name": "meta_description",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "proposed_slug",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "translation_tool",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "deepl",
+            "humano",
+            "deepl+revisao"
+          ]
+        },
+        {
+          "name": "reviewed_by",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "reading_time",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tags",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -1761,6 +1933,19 @@
           "required": false,
           "system": false,
           "collectionRef": "users"
+        },
+        {
+          "name": "variant",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "variants"
+        },
+        {
+          "name": "issues",
+          "type": "json",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -1802,21 +1987,6 @@
             "corpo",
             "cta",
             "avatar"
-          ]
-        },
-        {
-          "name": "license",
-          "type": "select",
-          "required": false,
-          "system": false,
-          "selectValues": [
-            "própria Figaro",
-            "licenciada",
-            "cortesia press kit",
-            "cortesia do autor",
-            "CC BY",
-            "CC BY-SA",
-            "CC0"
           ]
         },
         {
@@ -1901,6 +2071,73 @@
           "required": false,
           "system": false,
           "collectionRef": "categories"
+        },
+        {
+          "name": "slot",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "capa",
+            "corpo",
+            "cta",
+            "avatar"
+          ]
+        },
+        {
+          "name": "sort_order",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "photographer",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "license_ref",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "source_url",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "hash",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "license",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "CC_BY",
+            "CC_BY_SA",
+            "CC0",
+            "figaro_commercial",
+            "copyright"
+          ]
         }
       ],
       "indexes": [
@@ -2340,6 +2577,13 @@
             "opportunities",
             "inside"
           ]
+        },
+        {
+          "name": "brief",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "briefs"
         }
       ],
       "indexes": [
