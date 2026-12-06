@@ -13,11 +13,27 @@ import {
   ExternalLink,
   FileText,
   Lightbulb,
+  Layers,
   Radio,
   Sparkles,
-  Target,
   TrendingUp,
 } from 'lucide-react'
+
+/**
+ * Dashboard — visão geral do Studio.
+ *
+ * CORRIGIDO 06/12/2026. Este arquivo estava inteiro no mundo pré-0018:
+ * consultava `canais`, `decisoes`, `pautas`, `artigos`, `traducoes`,
+ * `auditoria_seo` e `prontidao_core` — sete coleções que a migração 0018
+ * renomeou. Todas davam 404, TODAS as queries voltavam vazias, e a tela
+ * exibia "Nada pendente — tudo em dia" com a fila do Maestro lotada.
+ * Uma tela que mente sobre o trabalho pendente é pior que uma tela vazia.
+ *
+ * Regra de idioma: coleção e campo em inglês; rótulo na tela em pt-BR.
+ *   channels · decisions · briefs · assets · variants · seo_audits ·
+ *   core_readiness · content_pieces
+ * Valores de select continuam em português de propósito (são rótulo).
+ */
 
 type Any = Record<string, any>
 
@@ -37,7 +53,6 @@ const haDias = (iso?: string) => {
 
 interface ItemFila {
   id: string
-  colecao: string
   modulo: string
   tipo: 'INFO' | 'ATENÇÃO' | 'CRÍTICO'
   titulo: string
@@ -50,47 +65,55 @@ export default function Dashboard() {
   const qc = useQueryClient()
 
   const canais = useQuery({
-    queryKey: ['dashboard', 'canais'],
-    queryFn: () => pb.collection('canais').getFullList() as unknown as Promise<Any[]>,
+    queryKey: ['dashboard', 'channels'],
+    queryFn: () => pb.collection('channels').getFullList() as unknown as Promise<Any[]>,
   })
   const decisoes = useQuery({
-    queryKey: ['dashboard', 'decisoes'],
-    queryFn: () => pb.collection('decisoes').getFullList() as unknown as Promise<Any[]>,
+    queryKey: ['dashboard', 'decisions'],
+    queryFn: () => pb.collection('decisions').getFullList() as unknown as Promise<Any[]>,
+  })
+  const pecas = useQuery({
+    queryKey: ['dashboard', 'content_pieces'],
+    queryFn: () => pb.collection('content_pieces').getFullList() as unknown as Promise<Any[]>,
   })
   const pautas = useQuery({
-    queryKey: ['dashboard', 'pautas'],
+    queryKey: ['dashboard', 'briefs'],
     queryFn: () =>
-      pb.collection('pautas').getFullList({ expand: 'fontes' }) as unknown as Promise<Any[]>,
+      pb.collection('briefs').getFullList({ expand: 'sources' }) as unknown as Promise<Any[]>,
   })
   const artigos = useQuery({
-    queryKey: ['dashboard', 'artigos'],
-    queryFn: () => pb.collection('artigos').getFullList() as unknown as Promise<Any[]>,
+    queryKey: ['dashboard', 'assets'],
+    queryFn: () => pb.collection('assets').getFullList() as unknown as Promise<Any[]>,
   })
   const traducoes = useQuery({
-    queryKey: ['dashboard', 'traducoes'],
+    queryKey: ['dashboard', 'variants'],
     queryFn: () =>
-      pb.collection('traducoes').getFullList({ expand: 'artigo' }) as unknown as Promise<Any[]>,
+      pb.collection('variants').getFullList({ expand: 'asset' }) as unknown as Promise<Any[]>,
   })
   const auditorias = useQuery({
-    queryKey: ['dashboard', 'auditoria_seo'],
+    queryKey: ['dashboard', 'seo_audits'],
     queryFn: () =>
-      pb.collection('auditoria_seo').getFullList({ expand: 'artigo' }) as unknown as Promise<Any[]>,
+      pb.collection('seo_audits').getFullList({ expand: 'asset' }) as unknown as Promise<Any[]>,
   })
   const prontidoes = useQuery({
-    queryKey: ['dashboard', 'prontidao_core'],
+    queryKey: ['dashboard', 'core_readiness'],
     queryFn: () =>
-      pb.collection('prontidao_core').getFullList({ expand: 'artigo' }) as unknown as Promise<
-        Any[]
-      >,
+      pb.collection('core_readiness').getFullList({ expand: 'asset' }) as unknown as Promise<Any[]>,
   })
 
   const metricas = useMemo(
     () => [
       {
+        rotulo: 'Peças de conteúdo',
+        valor: pecas.data?.length ?? 0,
+        icon: Layers,
+        cor: 'bg-red-50 text-red-600',
+      },
+      {
         rotulo: 'Canais ativos',
         valor: canais.data?.length ?? 0,
         icon: Radio,
-        cor: 'bg-red-50 text-red-600',
+        cor: 'bg-blue-50 text-blue-600',
       },
       {
         rotulo: 'Decisões registradas',
@@ -99,86 +122,95 @@ export default function Dashboard() {
         cor: 'bg-amber-50 text-amber-600',
       },
       {
-        rotulo: 'Pautas em aberto',
-        valor: (pautas.data || []).filter((p) => p.status !== 'descartada').length,
-        icon: Lightbulb,
-        cor: 'bg-blue-50 text-blue-600',
-      },
-      {
         rotulo: 'Artigos no pipeline',
         valor: (artigos.data || []).filter((a) => a.status !== 'arquivado').length,
         icon: FileText,
         cor: 'bg-purple-50 text-purple-600',
       },
     ],
-    [canais.data, decisoes.data, pautas.data, artigos.data],
+    [pecas.data, canais.data, decisoes.data, artigos.data],
   )
 
   const fila = useMemo<ItemFila[]>(() => {
     const itens: ItemFila[] = []
-    const invalidar = ['dashboard'] as const
 
+    // Tradução com problema — variants, relação `asset`
     for (const t of traducoes.data || []) {
       if (t.status === 'com problema') {
         itens.push({
           id: `traducao-${t.id}`,
-          colecao: 'traducoes',
           modulo: '/traducoes',
           tipo: 'ATENÇÃO',
-          titulo: `Tradução com problema: ${t.expand?.artigo?.titulo ?? t.titulo ?? 'artigo'}`,
-          descricao: `Idioma ${t.locale} — ${t.ajustes || 'revisar e corrigir a tradução.'}`,
+          titulo: `Tradução com problema: ${t.expand?.asset?.title ?? t.title ?? 'artigo'}`,
+          descricao: `Idioma ${t.locale} — ${t.adjustments || 'revisar e corrigir a tradução.'}`,
           quando: haDias(t.updated),
-          atualizar: () => pb.collection('traducoes').update(t.id, { status: 'revisado' }),
+          atualizar: () => pb.collection('variants').update(t.id, { status: 'revisado' }),
         })
       }
     }
+
+    // SEO a corrigir — seo_audits
     for (const a of auditorias.data || []) {
       if (a.status === 'corrigir') {
         itens.push({
           id: `seo-${a.id}`,
-          colecao: 'auditoria_seo',
           modulo: '/auditoria-seo',
           tipo: 'CRÍTICO',
-          titulo: `Corrigir SEO: ${a.expand?.artigo?.titulo ?? 'artigo'}`,
-          descricao: `Score ${a.score ?? '—'} · idioma ${a.locale} — ${a.sugestoes || 'aplicar as sugestões da auditoria.'}`,
+          titulo: `Corrigir SEO: ${a.expand?.asset?.title ?? 'artigo'}`,
+          descricao: `Score ${a.score ?? '—'} · idioma ${a.locale} — ${a.suggestions || 'aplicar as sugestões da auditoria.'}`,
           quando: haDias(a.updated),
-          atualizar: () => pb.collection('auditoria_seo').update(a.id, { status: 'corrigido' }),
+          atualizar: () => pb.collection('seo_audits').update(a.id, { status: 'corrigido' }),
         })
       }
     }
+
+    // Prontidão pendente — core_readiness
     for (const p of prontidoes.data || []) {
       if (p.status === 'pendente') {
         itens.push({
           id: `prontidao-${p.id}`,
-          colecao: 'prontidao_core',
           modulo: '/prontidao-core',
           tipo: 'ATENÇÃO',
-          titulo: `Prontidão pendente: ${p.expand?.artigo?.titulo ?? 'artigo'}`,
-          descricao: `Score ${p.score ?? '—'} — ${p.bloqueios || 'resolver os bloqueios para enviar ao Core.'}`,
+          titulo: `Prontidão pendente: ${p.expand?.asset?.title ?? 'artigo'}`,
+          descricao: `Score ${p.score ?? '—'} — ${p.blockers || 'resolver os bloqueios para enviar ao Core.'}`,
           quando: haDias(p.updated),
-          atualizar: () => pb.collection('prontidao_core').update(p.id, { status: 'pronto' }),
+          atualizar: () => pb.collection('core_readiness').update(p.id, { status: 'pronto' }),
         })
       }
     }
+
+    // Pauta sugerida — briefs
     for (const p of pautas.data || []) {
       if (p.status === 'sugerida') {
         itens.push({
           id: `pauta-${p.id}`,
-          colecao: 'pautas',
           modulo: '/pautas',
           tipo: 'INFO',
-          titulo: `Pauta sugerida: ${p.tema}`,
-          descricao: p.angulo || 'Revisar e aprovar ou descartar a pauta.',
+          titulo: `Pauta sugerida: ${p.topic ?? 'sem tema'}`,
+          descricao: p.angle || 'Revisar e aprovar ou descartar a pauta.',
           quando: haDias(p.created),
-          atualizar: () => pb.collection('pautas').update(p.id, { status: 'aprovada' }),
+          atualizar: () => pb.collection('briefs').update(p.id, { status: 'aprovada' }),
         })
       }
     }
+
     return itens
   }, [traducoes.data, auditorias.data, prontidoes.data, pautas.data])
 
   const carregando =
     traducoes.isLoading || auditorias.isLoading || prontidoes.isLoading || pautas.isLoading
+
+  // Se alguma consulta falhar, a tela NÃO pode dizer "tudo em dia".
+  const falhas = [
+    canais.isError && 'canais',
+    decisoes.isError && 'decisões',
+    pecas.isError && 'peças',
+    pautas.isError && 'pautas',
+    artigos.isError && 'artigos',
+    traducoes.isError && 'traduções',
+    auditorias.isError && 'auditoria SEO',
+    prontidoes.isError && 'prontidão Core',
+  ].filter(Boolean) as string[]
 
   const resolver = async (item: ItemFila) => {
     try {
@@ -199,7 +231,7 @@ export default function Dashboard() {
       itens.push({
         rotulo: 'Maior score de prontidão',
         valor: String(melhor.score ?? 0),
-        descricao: `${melhor.expand?.artigo?.titulo ?? 'Artigo'} está mais próximo do Core.`,
+        descricao: `${melhor.expand?.asset?.title ?? 'Artigo'} está mais próximo do Core.`,
       })
     }
 
@@ -210,7 +242,7 @@ export default function Dashboard() {
       descricao: 'Artigos com status “pronto Core” aguardando envio.',
     })
 
-    const idsComArtigo = new Set((artigos.data || []).map((a) => String(a.pauta)).filter(Boolean))
+    const idsComArtigo = new Set((artigos.data || []).map((a) => String(a.brief)).filter(Boolean))
     const semArtigo = (pautas.data || []).filter(
       (p) => p.status !== 'descartada' && !idsComArtigo.has(String(p.id)),
     ).length
@@ -229,6 +261,17 @@ export default function Dashboard() {
         <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
         <p className="mt-1 text-sm text-muted-foreground">Visão geral do seu Studio de Canais</p>
       </header>
+
+      {falhas.length > 0 && (
+        <div
+          role="alert"
+          className="mb-4 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800"
+        >
+          <strong>Leitura incompleta.</strong> Estas consultas falharam: {falhas.join(', ')}.
+          Enquanto isso, os números e a fila abaixo podem estar menores do que a realidade —{' '}
+          <strong>não significa que não há nada pendente</strong>.
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {metricas.map(({ rotulo, valor, icon: Icon, cor }) => (
@@ -306,12 +349,7 @@ export default function Dashboard() {
                         <ExternalLink className="ml-1.5 h-3.5 w-3.5" aria-hidden />
                       </Link>
                     </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => resolver(item)}
-                      disabled={false}
-                    >
+                    <Button variant="ghost" size="sm" onClick={() => resolver(item)}>
                       <CheckCircle2 className="mr-1.5 h-3.5 w-3.5 text-green-600" aria-hidden />
                       Resolver
                     </Button>
