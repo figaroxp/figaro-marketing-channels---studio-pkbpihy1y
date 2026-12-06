@@ -526,6 +526,23 @@ function PaginaModulo({ config }: { config: ModuloConfig }) {
         <CardContent>
           {lista.isLoading ? (
             <p className="py-10 text-center text-sm text-muted-foreground">Carregando…</p>
+          ) : lista.isError ? (
+            <div
+              role="alert"
+              className="my-8 rounded-lg border border-red-300 bg-red-50 p-5 text-sm text-red-800"
+            >
+              <p className="font-semibold">Não foi possível ler “{config.titulo}”.</p>
+              <p className="mt-1">
+                A consulta falhou — isto <strong>não</strong> significa que não há registros. Os
+                dados podem existir e a leitura estar quebrada.
+              </p>
+              <p className="mt-2 break-words rounded bg-white/70 p-2 font-mono text-xs">
+                {getErrorMessage(lista.error)}
+              </p>
+              <Button variant="outline" size="sm" className="mt-3" onClick={() => lista.refetch()}>
+                Tentar de novo
+              </Button>
+            </div>
           ) : !registros.length ? (
             <div className="py-14 text-center">
               <p className="text-sm font-medium text-neutral-700">Nenhum registro ainda</p>
