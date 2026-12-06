@@ -25,12 +25,23 @@ import {
   Tag,
   Network,
   Layers,
+  Ticket,
 } from 'lucide-react'
+
+// Ordem do menu segue o fluxo de trabalho:
+//   ideia (Peças) → catálogo (Experiências/Ofertas) → execução por canal
+//   (Materiais) → eixos (Canais, Taxonomia) → registro (Decisões) → editorial
+//   (Pautas, Artigos, Traduções, Auditoria, Mídias) → apoio.
+//
+// EXPERIÊNCIAS vem antes de OFERTAS de propósito: uma oferta é sempre ligada
+// a uma experiência, mas uma experiência não precisa ter oferta (modelo do
+// Daniel, 06/12/2026 — igual ao Core).
 const itens = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/pecas', label: 'Peças', icon: Layers },
-  { to: '/materiais', label: 'Materiais', icon: Send },
+  { to: '/experiencias', label: 'Experiências', icon: Ticket },
   { to: '/ofertas', label: 'Ofertas', icon: Tag },
+  { to: '/materiais', label: 'Materiais', icon: Send },
   { to: '/canais', label: 'Canais', icon: Radio },
   { to: '/categorias', label: 'Taxonomia', icon: Network },
   { to: '/decisoes', label: 'Decisões', icon: Gavel },

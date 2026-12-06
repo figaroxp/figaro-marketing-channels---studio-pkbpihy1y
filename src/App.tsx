@@ -26,6 +26,7 @@ import Calendario from './pages/Calendario'
 import Equipe from './pages/Equipe'
 import Materiais from './pages/Materiais'
 import Pecas from './pages/Pecas'
+import Experiencias from './pages/Experiencias'
 import Ofertas from './pages/Ofertas'
 import Categorias from './pages/Categorias'
 
@@ -101,8 +102,9 @@ function RotasStudio() {
         <Route path="/metricas" element={<Metricas />} />
         <Route path="/calendario" element={<Calendario />} />
         <Route path="/pecas" element={<Pecas />} />
-        <Route path="/materiais" element={<Materiais />} />
+        <Route path="/experiencias" element={<Experiencias />} />
         <Route path="/ofertas" element={<Ofertas />} />
+        <Route path="/materiais" element={<Materiais />} />
         <Route path="/categorias" element={<Categorias />} />
         <Route
           path="/equipe"

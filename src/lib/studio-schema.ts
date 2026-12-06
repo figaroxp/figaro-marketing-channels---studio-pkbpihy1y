@@ -283,17 +283,49 @@ export const MODULOS: Record<string, ModuloConfig> = {
     ],
   },
 
+  experiences: {
+    colecao: 'experiences',
+    titulo: 'Experiências',
+    subtitulo:
+      'O que o guest vive: espetáculo, hotel, tour, restaurante. Uma experiência pode existir sem nenhuma oferta.',
+    campoTitulo: 'title',
+    ordenar: '-created',
+    expandir: 'categories,owner',
+    colunas: ['title', 'partner', 'status', 'categories'],
+    filtros: ['status'],
+    busca: ['title', 'summary', 'partner'],
+    campos: [
+      { nome: 'title', rotulo: 'Título', tipo: 'text', obrigatorio: true, larga: true },
+      { nome: 'summary', rotulo: 'Resumo', tipo: 'textarea', larga: true },
+      { nome: 'slug', rotulo: 'Slug', tipo: 'text', larga: true },
+      { nome: 'partner', rotulo: 'Partner', tipo: 'text' },
+      { nome: 'status', rotulo: 'Status', tipo: 'select', opcoes: ['ativa', 'inativa'] },
+      { nome: 'categories', rotulo: 'Categoria', tipo: 'categorias_multi' },
+      { nome: 'notes', rotulo: 'Observações', tipo: 'textarea', larga: true },
+    ],
+  },
+
   offers: {
     colecao: 'offers',
     titulo: 'Ofertas',
-    subtitulo: 'Banco de ofertas dos partners, com prazo e validação.',
+    subtitulo: 'A condição comercial de um recorte da experiência: seção, quarto, data, tarifa.',
     campoTitulo: 'title',
     ordenar: '-book_by',
-    colunas: ['title', 'partner', 'discount_label', 'book_by', 'benefit_type', 'status'],
+    expandir: 'experience',
+    colunas: ['title', 'experience', 'partner', 'discount_label', 'book_by', 'status'],
     filtros: ['benefit_type', 'status', 'source_kind'],
     busca: ['title', 'partner', 'product'],
     campos: [
-      { nome: 'title', rotulo: 'Título', tipo: 'text', obrigatorio: true, larga: true },
+      // Sem `obrigatorio`: as 16 ofertas existentes não têm título e o banco
+      // também não exige. Vira obrigatório quando a base estiver preenchida.
+      { nome: 'title', rotulo: 'Título', tipo: 'text', larga: true },
+      {
+        nome: 'experience',
+        rotulo: 'Experiência',
+        tipo: 'relacao',
+        colecao: 'experiences',
+        rotuloRelacao: 'title',
+      },
       { nome: 'partner', rotulo: 'Partner', tipo: 'text', obrigatorio: true },
       { nome: 'product', rotulo: 'Produto', tipo: 'text', obrigatorio: true, larga: true },
       { nome: 'discount_label', rotulo: 'Desconto', tipo: 'text', placeholder: 'até 68%' },
