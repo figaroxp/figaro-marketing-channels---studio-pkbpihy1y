@@ -24,6 +24,10 @@
 // A normalização casa pelo PREFIXO da letra (A–E), porque o texto livre varia
 // no travessão, no acento e no sufixo. O que não casar com nenhum pilar é
 // esvaziado — não se inventa pilar para preencher.
+//
+// NOTA JSVM: o tipo e os valores de um campo são MÉTODOS do struct Go, não
+// propriedades JS. Ler `f.type` devolve a própria função; tem de chamar
+// `f.type()`. Foi o que quebrou a primeira versão desta migração.
 
 migrate(
   (app) => {
@@ -38,6 +42,27 @@ migrate(
     ]
 
     const tabelas = ['content_pieces', 'publications']
+
+    const tipoDe = (f) => {
+      if (!f) return ''
+      try {
+        const v = f.type
+        return typeof v === 'function' ? String(v()) : String(v)
+      } catch (e) {
+        return ''
+      }
+    }
+
+    const valoresDe = (f) => {
+      if (!f) return []
+      try {
+        const v = f.values
+        const arr = typeof v === 'function' ? v() : v
+        return arr || []
+      } catch (e) {
+        return []
+      }
+    }
 
     // ---------- 1. normaliza os valores existentes ----------
     for (let t = 0; t < tabelas.length; t++) {
@@ -65,10 +90,7 @@ migrate(
         }
       }
 
-      // valida o resultado: o que sobrou e não é um dos 5 vira vazio
-      for (let m = 0; m < mapa.length; m++) {
-        /* nada a fazer por valor válido */
-      }
+      // o que sobrou e não é um dos 5 vira vazio (não se inventa pilar)
       try {
         app
           .db()
@@ -99,10 +121,7 @@ migrate(
       if (!atual) continue
 
       // já está no formato final: não mexe
-      if (atual.type === 'select') {
-        const vals = atual.values || []
-        if (vals.length === AEC.length && vals.join('|') === AEC.join('|')) continue
-      }
+      if (tipoDe(atual) === 'select' && valoresDe(atual).join('|') === AEC.join('|')) continue
 
       col.fields.removeByName('pillar')
       col.fields.add(
@@ -124,10 +143,10 @@ migrate(
         const f = col.fields.getByName('pillar')
         if (!f) {
           problemas.push(nome + ': campo pillar sumiu')
-        } else if (f.type !== 'select') {
-          problemas.push(nome + ': pillar continua ' + f.type)
-        } else if ((f.values || []).join('|') !== AEC.join('|')) {
-          problemas.push(nome + ': enum com valores errados')
+        } else if (tipoDe(f) !== 'select') {
+          problemas.push(nome + ': pillar ficou ' + tipoDe(f))
+        } else if (valoresDe(f).join('|') !== AEC.join('|')) {
+          problemas.push(nome + ': enum com valores errados (' + valoresDe(f).join(',') + ')')
         }
       } catch (e) {
         // coleção ausente é aceitável
