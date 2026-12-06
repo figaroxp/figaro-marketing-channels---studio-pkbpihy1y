@@ -41,6 +41,13 @@ export interface Campo {
   rotuloRelacao?: string
   sistema?: boolean
   /**
+   * Só aceita registros ATIVOS da coleção relacionada.
+   * Uma experiência esgotada ou expirada fica `inativa` — e conteúdo não se
+   * faz para experiência inativa (Daniel, 06/12/2026). O registro antigo que
+   * já aponta para ela continua legível; o que fica barrado é apontar de novo.
+   */
+  bloquearInativos?: boolean
+  /**
    * Tradução do VALOR gravado para o que a pessoa lê.
    * O banco guarda o identificador; a tela mostra o rótulo.
    */
@@ -291,15 +298,34 @@ export const MODULOS: Record<string, ModuloConfig> = {
     campoTitulo: 'title',
     ordenar: '-created',
     expandir: 'categories,owner',
-    colunas: ['title', 'partner', 'status', 'categories'],
-    filtros: ['status'],
+    colunas: ['title', 'source', 'status', 'partner'],
+    filtros: ['source', 'status'],
     busca: ['title', 'summary', 'partner'],
     campos: [
       { nome: 'title', rotulo: 'Título', tipo: 'text', obrigatorio: true, larga: true },
       { nome: 'summary', rotulo: 'Resumo', tipo: 'textarea', larga: true },
-      { nome: 'slug', rotulo: 'Slug', tipo: 'text', larga: true },
       { nome: 'partner', rotulo: 'Partner', tipo: 'text' },
-      { nome: 'status', rotulo: 'Status', tipo: 'select', opcoes: ['ativa', 'inativa'] },
+      {
+        nome: 'source',
+        rotulo: 'Origem',
+        tipo: 'select',
+        opcoes: ['core', 'partner_api', 'affiliate'],
+        opcoesRotulo: {
+          core: 'Core (catálogo próprio)',
+          partner_api: 'API de partner',
+          affiliate: 'Afiliado',
+        },
+      },
+      {
+        nome: 'status',
+        rotulo: 'Status',
+        tipo: 'select',
+        opcoes: ['ativa', 'inativa'],
+        opcoesRotulo: {
+          ativa: 'Ativa',
+          inativa: 'Inativa (esgotada ou expirada)',
+        },
+      },
       { nome: 'categories', rotulo: 'Categoria', tipo: 'categorias_multi' },
       { nome: 'notes', rotulo: 'Observações', tipo: 'textarea', larga: true },
     ],
@@ -325,6 +351,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
         tipo: 'relacao',
         colecao: 'experiences',
         rotuloRelacao: 'title',
+        bloquearInativos: true,
       },
       { nome: 'partner', rotulo: 'Partner', tipo: 'text', obrigatorio: true },
       { nome: 'product', rotulo: 'Produto', tipo: 'text', obrigatorio: true, larga: true },

@@ -208,16 +208,33 @@ function FormRegistro({
   })
   const [erro, setErro] = useState('')
 
-  // Opções das relações usadas por este módulo (uma busca por coleção)
+  // Opções das relações usadas por este módulo (uma busca por coleção).
+  //
+  // `bloquearInativos`: a relação só oferece registros ATIVOS. É o caso de
+  // Ofertas → Experiência: uma experiência esgotada ou expirada fica
+  // `inativa`, e conteúdo não se faz para experiência inativa (Daniel,
+  // 06/12/2026). O registro que já aponta para ela continua legível — o que
+  // fica barrado é escolher de novo.
   const relacoes = config.campos.filter((c) => c.tipo === 'relacao' || c.tipo === 'relacao_multi')
   const dadosRelacoes = useQuery({
-    queryKey: ['relacoes', config.colecao],
+    queryKey: [
+      'relacoes',
+      config.colecao,
+      relacoes
+        .filter((r) => r.bloquearInativos)
+        .map((r) => r.colecao)
+        .join(','),
+    ],
     queryFn: async () => {
       const mapa: Record<string, Any[]> = {}
       for (const r of relacoes) {
-        mapa[r.colecao!] = (await pb
+        let lista = (await pb
           .collection(r.colecao!)
           .getFullList({ sort: '-created' })) as unknown as Any[]
+        if (r.bloquearInativos) {
+          lista = lista.filter((reg) => reg.status !== 'inativa')
+        }
+        mapa[r.colecao!] = lista
       }
       return mapa
     },
@@ -352,8 +369,13 @@ function FormRegistro({
                             </div>
                           ) : !(dadosRelacoes.data?.[c.colecao!] || []).length ? (
                             <div className="px-3 py-2 text-sm text-muted-foreground">
-                              Nenhum registro em “{c.colecao}” ainda — cadastre um antes de
-                              preencher este campo.
+                              {c.bloquearInativos
+                                ? 'Nenhuma opção ativa em "' +
+                                  c.colecao +
+                                  '". Registro esgotado ou expirado fica inativo e não recebe conteúdo.'
+                                : 'Nenhum registro em "' +
+                                  c.colecao +
+                                  '" ainda — cadastre um antes de preencher este campo.'}
                             </div>
                           ) : (
                             (dadosRelacoes.data?.[c.colecao!] || []).map((r: Any) => (
