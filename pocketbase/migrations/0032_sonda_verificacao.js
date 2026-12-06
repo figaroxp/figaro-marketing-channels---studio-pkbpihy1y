@@ -1,98 +1,90 @@
 // 0032_sonda_verificacao.js
-//
-// SONDA DE VERIFICAÇÃO — só lê. Não cria, não altera, não apaga nada.
-// Devolve o retrato do banco dentro da mensagem de erro, porque `console.log`
-// de migração não aparece no painel de logs da instância.
-//
-// Este arquivo é descartado logo depois da leitura.
-
+// SÓ LEITURA. Não cria, não altera, não apaga.
+// Devolve o retrato no erro, porque console.log de migração não chega ao log.
 migrate(
   (app) => {
     const rel = []
-    const contar = (tabela) => {
+    const n = (sql) => {
       try {
-        return app
-          .db()
-          .newQuery('SELECT COUNT(*) AS n FROM ' + tabela)
-          .one()
-          .getInt('n')
+        return String(app.db().newQuery(sql).one().getInt('n'))
       } catch (err) {
-        return 'ERRO(' + err + ')'
+        return 'ERRO'
       }
     }
 
-    rel.push('publications=' + contar('publications'))
-    rel.push('content_pieces=' + contar('content_pieces'))
-    rel.push('channels=' + contar('channels'))
-    rel.push('categories=' + contar('categories'))
+    rel.push('publications=' + n('SELECT COUNT(*) AS n FROM publications'))
+    rel.push('content_pieces=' + n('SELECT COUNT(*) AS n FROM content_pieces'))
+    rel.push('sem_dono=' + n('SELECT COUNT(*) AS n FROM content_pieces WHERE owner IS NULL'))
+    rel.push(
+      'sem_categories=' +
+        n(
+          "SELECT COUNT(*) AS n FROM content_pieces WHERE categories IS NULL OR categories = '' OR categories = '[]'",
+        ),
+    )
+    rel.push(
+      'sem_canais=' +
+        n(
+          "SELECT COUNT(*) AS n FROM content_pieces WHERE target_channels IS NULL OR target_channels = '' OR target_channels = '[]'",
+        ),
+    )
 
-    // as 7 peças, uma a uma
+    // donos distintos
+    try {
+      const o = app.db().newQuery('SELECT DISTINCT owner FROM content_pieces').all()
+      const l = []
+      for (const r of o) l.push('[' + String(r.getString('owner')) + ']')
+      rel.push('donos=' + l.join(','))
+    } catch (err) {
+      rel.push('donos=ERRO')
+    }
+
+    // as 7 peças
     try {
       const rows = app
         .db()
         .newQuery(
-          'SELECT group_key, campaign, pillar, gossip_pillar, owner IS NULL AS sem_dono, ' +
-            'title, length(notes) AS tam_notas FROM content_pieces ORDER BY group_key',
+          'SELECT group_key, campaign, pillar, gossip_pillar, created, title FROM content_pieces ORDER BY group_key',
         )
         .all()
-      rel.push('--- pecas (' + rows.length + ') ---')
       for (const r of rows) {
         rel.push(
-          '[' +
-            String(r.getString('group_key')) +
-            '] camp=' +
+          String(r.getString('group_key')) +
+            ' | ' +
             String(r.getString('campaign')) +
-            ' pilar=' +
-            String(r.getString('pillar')).slice(0, 28) +
-            ' gossip=' +
+            ' | pilar=' +
+            String(r.getString('pillar')).slice(0, 26) +
+            ' | gossip=' +
             String(r.getString('gossip_pillar')) +
-            ' semDono=' +
-            r.getInt('sem_dono') +
-            ' titulo=' +
-            String(r.getString('title')).slice(0, 34),
+            ' | created=' +
+            String(r.getString('created')).slice(0, 10),
         )
       }
     } catch (err) {
-      rel.push('LEITURA DAS PECAS FALHOU: ' + err)
+      rel.push('pecas=ERRO ' + err)
     }
 
-    // relações preenchidas?
+    // o que a ORIGEM tinha de gossip_pillar e notes (para saber o que foi inventado)
     try {
-      const x = app
+      const rows = app
         .db()
         .newQuery(
-          "SELECT COUNT(*) AS n FROM content_pieces WHERE categories IS NULL OR categories = '' OR categories = '[]'",
+          'SELECT tracking_code, gossip_pillar, pillar, notes FROM publications ORDER BY tracking_code',
         )
-        .one()
-        .getInt('n')
-      rel.push('pecas sem categories=' + x)
-    } catch (err) {
-      rel.push('checagem categories: ' + err)
-    }
-    try {
-      const y = app
-        .db()
-        .newQuery(
-          "SELECT COUNT(*) AS n FROM content_pieces WHERE target_channels IS NULL OR target_channels = '' OR target_channels = '[]'",
-        )
-        .one()
-        .getInt('n')
-      rel.push('pecas sem target_channels=' + y)
-    } catch (err) {
-      rel.push('checagem target_channels: ' + err)
-    }
-
-    // os tracking codes reais da origem
-    try {
-      const t = app
-        .db()
-        .newQuery('SELECT tracking_code FROM publications ORDER BY tracking_code')
         .all()
-      const lista = []
-      for (const r of t) lista.push(String(r.getString('tracking_code')))
-      rel.push('--- tracking_codes --- ' + lista.join(' , '))
+      for (const r of rows) {
+        rel.push(
+          'ORIG ' +
+            String(r.getString('tracking_code')) +
+            ' | pilar=' +
+            String(r.getString('pillar')).slice(0, 22) +
+            ' | gossip=[' +
+            String(r.getString('gossip_pillar')) +
+            '] | notes=' +
+            String(r.getString('notes')).slice(0, 30),
+        )
+      }
     } catch (err) {
-      rel.push('tracking_codes: ' + err)
+      rel.push('origem=ERRO ' + err)
     }
 
     throw new Error('SONDA || ' + rel.join(' || '))
