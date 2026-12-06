@@ -43,21 +43,30 @@ function conferirSessao(): Promise<void> {
 
   conferencia = (async () => {
     if (!pb.authStore.token) return
+
     try {
       await pb.collection('users').authRefresh()
-    } catch {
-      // Token recusado pelo servidor. Acontece quando a senha é trocada: o
-      // PocketBase gira o tokenKey e todo token antigo morre. Sem limpar
-      // aqui, a pessoa fica "dentro" com sessão morta e todas as listas
-      // voltam vazias com status 200 — o sintoma exato de "não há registros".
-      pb.authStore.clear()
+    } catch (e: any) {
+      const status = e?.status ?? e?.statusCode ?? 0
+
+      // Só a resposta DO SERVIDOR diz que o token morreu. O acontece quando a
+      // senha é trocada: o PocketBase gira o tokenKey e todo token antigo
+      // deixa de valer. Sem limpar aqui, a pessoa fica "dentro" com sessão
+      // morta e todas as listas voltam vazias com status 200 — o sintoma
+      // exato de "não há registros".
+      //
+      // Sem status (queda de rede, servidor fora) NÃO se limpa nada: derrubar
+      // a sessão por instabilidade momentânea seria pior que o bug original.
+      if (status === 401 || status === 403 || status === 404) {
+        pb.authStore.clear()
+      }
     }
   })()
 
   return conferencia
 }
 
-/** Limpa a conferência (usado no logout, para valer no próximo login). */
+/** Limpa a conferência (usado no login/logout, para valer no próximo acesso). */
 function esquecerConferencia() {
   conferencia = null
 }
