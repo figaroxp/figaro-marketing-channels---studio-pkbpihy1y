@@ -571,6 +571,24 @@ export const MODULOS: Record<string, ModuloConfig> = {
         colecao: 'briefs',
         rotuloRelacao: 'topic',
       },
+      // ── Linhagem de IA ─────────────────────────────────────────
+      // O Core guarda "qual skill e qual versão de prompt geraram o
+      // conteúdo" — é a auditoria de "o que foi escrito por IA e com qual
+      // regra". O Worker já envia os dois; sem estes campos na tela eles
+      // viajavam vazios.
+      {
+        nome: 'skill',
+        rotulo: 'Skill que gerou (IA)',
+        tipo: 'text',
+        placeholder: 'ex.: carrossel-instagram',
+        larga: true,
+      },
+      {
+        nome: 'prompt_version',
+        rotulo: 'Versão do prompt',
+        tipo: 'text',
+        placeholder: 'ex.: v3',
+      },
       {
         nome: 'status',
         rotulo: 'Status',
