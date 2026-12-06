@@ -470,6 +470,10 @@ function FormRegistro({
  *   3. COMO PUBLICAR — o passo a passo do canal, com a hora sugerida.
  *   4. DECISÃO — aprovar, não aprovar com motivo, ou marcar como realizado.
  *
+ * AO APROVAR O PAINEL NÃO FECHA. Descoberto testando: fechar obrigava a
+ * reabrir o card para copiar o texto — o oposto do que ele pediu. Agora
+ * aprovar mantém o painel aberto, já em estado "aprovado", com o texto à mão.
+ *
  * "Não aprovado" volta o status para `rascunho` e soma em `revision`: o
  * motivo fica em `review_note`, que é o que quem produziu lê ao reabrir.
  * Ver a migração 0065 para o porquê de não criar um 5º status.
@@ -554,19 +558,27 @@ function Situacao({ publicacao }: { publicacao: Any }) {
 }
 
 export function PainelRevisao({
-  publicacao,
+  publicacao: publicacaoInicial,
   onFechar,
   onEditar,
+  onAtualizado,
 }: {
   publicacao: Any
   onFechar: () => void
   /** Abre o formulário completo — para corrigir o texto sem sair da tela. */
   onEditar?: () => void
+  /** Avisa a página para recarregar a lista depois de uma decisão. */
+  onAtualizado?: () => void
 }) {
   const qc = useQueryClient()
   const [decisao, setDecisao] = useState<'aprovar' | 'reprovar' | 'realizar' | null>(null)
   const [motivo, setMotivo] = useState('')
   const [aviso, setAviso] = useState('')
+
+  // Estado local do registro: aprovar NÃO fecha o painel (ver comentário do
+  // componente), então ele precisa refletir o novo status sem recarregar.
+  const [pub, setPub] = useState<Any>(publicacaoInicial)
+  const publicacao = pub
 
   const corpo = String(publicacao.body || '')
   const canal = publicacao.expand?.channel
@@ -578,7 +590,9 @@ export function PainelRevisao({
     qc.invalidateQueries({ queryKey: ['relacoes'] })
   }
 
-  const aplicar = useMutation({
+  type Resultado = { mensagem: string; fechar: boolean; publicacao?: Any }
+
+  const aplicar = useMutation<Resultado | undefined>({
     mutationFn: async () => {
       if (!decisao) return
       const agora = new Date().toISOString()
@@ -590,7 +604,17 @@ export function PainelRevisao({
           reviewed_at: agora,
           review_note: motivo.trim(),
         })
-        return 'Aprovado.'
+        return {
+          mensagem: 'Aprovado. O texto está aqui para copiar.',
+          fechar: false,
+          publicacao: {
+            ...publicacao,
+            status: 'aprovado',
+            approved_at: agora,
+            reviewed_at: agora,
+            review_note: motivo.trim(),
+          },
+        }
       }
 
       if (decisao === 'reprovar') {
@@ -605,7 +629,10 @@ export function PainelRevisao({
           revision: revisaoAtual + 1,
           approved_at: '',
         })
-        return 'Não aprovado. Voltou para produção com o motivo.'
+        return {
+          mensagem: 'Não aprovado. Voltou para produção com o motivo.',
+          fechar: true,
+        }
       }
 
       // realizar: confirma que saiu no canal
@@ -615,12 +642,23 @@ export function PainelRevisao({
         realized_at: agora,
         realized_note: motivo.trim(),
       })
-      return 'Marcado como realizado.'
+      return { mensagem: 'Marcado como realizado.', fechar: true }
     },
-    onSuccess: (msg) => {
-      if (msg) toast.success(msg)
+    onSuccess: (resultado) => {
+      if (resultado?.mensagem) toast.success(resultado.mensagem)
       invalidar()
-      onFechar()
+      onAtualizado?.()
+
+      if (resultado?.fechar) {
+        onFechar()
+        return
+      }
+
+      // Aprovado: o painel FICA ABERTO, já no estado aprovado, com o texto
+      // à mão para copiar. É o que o Daniel pediu.
+      if (resultado?.publicacao) setPub(resultado.publicacao)
+      setDecisao(null)
+      setMotivo('')
     },
     onError: (e) => setAviso(getErrorMessage(e)),
   })
@@ -1115,6 +1153,7 @@ function PaginaModulo({ config }: { config: ModuloConfig }) {
             setEditando(null)
           }}
           onEditar={() => setModo('edicao')}
+          onAtualizado={() => lista.refetch()}
         />
       ) : null}
 
