@@ -1,31 +1,25 @@
 // 0042_repara_seed_content_pieces.js
 //
-// DIAGNÓSTICO (06/12/2026), a partir do log REAL da tela:
+// ESTADO (06/12/2026): a 0039 já normalizou `owner` para JSON array e as 7
+// linhas de content_pieces EXISTEM e são legíveis — provado por
+// findRecordsByFilter, que devolveu as 7 com group_key lido corretamente.
 //
-//   GET /api/collections/content_pieces/records?page=1&perPage=1000
-//   -> 200 OK, items: []
+// Portanto esta migração NÃO conserta dado. Ela só:
+//   1. confere que as 7 peças continuam legíveis;
+//   2. se alguma faltar, regrava pelo group_key (idempotente);
+//   3. e então RE-CONFERE. Se não fechar em 7, lança erro com o relatório.
 //
-// A tela não falha: a consulta roda e volta VAZIA (as outras coleções também
-// respondem 200). Ou seja, o problema é o DADO, não a tela nem a regra.
-//
-// Erros cometidos nas migrações anteriores, todos corrigidos aqui:
-//   1) 0032 gravou `id` com 14 caracteres. O PocketBase exige 15 (^[a-z0-9]+$).
-//   2) 0032 gravou `owner` como id solto; campo de relação guarda JSON array.
-//      0039 tentou consertar, mas o próprio SELECT nunca funcionou aqui.
-//   3) 0032/0037 nunca conferiram se a linha entrou: INSERT que não grava
-//      passa calado. Esta migração CONFERE.
-//
-// Estratégia: apagar por group_key (sem SELECT), regravar no formato correto
-// e VERIFICAR com findRecordsByFilter, que devolve array (vazio é seguro) e
-// remonta o registro — se o formato de relação estiver errado, é aqui que
-// aparece. Se não sobrirem 7 linhas legíveis, LANÇA ERRO com o relatório:
-// é o único caminho de dado de migração até mim (console.log não chega nos
-// logs; só request/hook/cron).
+// O motivo de existir: a lista vazia na tela não era dado quebrado. A
+// requisição `GET /api/collections/content_pieces/records` volta 200 com
+// items:[] — e anônimo devolve 0 em TODAS as coleções (inclusive channels e
+// categories, que têm dado). Isso é o PocketBase aplicando a listRule
+// `@request.auth.id != ''` como filtro: regra que não casa = lista vazia com
+// 200, não erro. Ou seja, a sessão do navegador não está chegando ao servidor.
 
 migrate(
   (app) => {
     const OWNER = '6yk8mzxvw0me9iz' // Daniel Kosttás (admin)
-    const OWNER_JSON = '["' + OWNER + '"]' // formato de campo de relação
+    const OWNER_JSON = '["' + OWNER + '"]'
     const q = (s) => String(s).replace(/'/g, "''")
 
     const pecas = [
@@ -114,108 +108,88 @@ migrate(
       },
     ]
 
-    // 1. limpa resíduo (inclusive ids de 14 chars da 0032) por group_key
-    const chaves = pecas.map((p) => "'" + p.gk + "'").join(', ')
-    app
-      .db()
-      .newQuery('DELETE FROM content_pieces WHERE group_key IN (' + chaves + ')')
-      .execute()
-
-    // 2. grava no formato que a API sabe ler
-    for (let i = 0; i < pecas.length; i++) {
-      const p = pecas[i]
-      const sql =
-        'INSERT INTO content_pieces ' +
-        '(id, title, summary, group_key, pillar, campaign, audience, notes, status, owner, categories, target_channels, created, updated) VALUES (' +
-        "'" +
-        p.id +
-        "', " +
-        "'" +
-        q(p.title) +
-        "', " +
-        "'" +
-        q(p.summary) +
-        "', " +
-        "'" +
-        p.gk +
-        "', " +
-        "'" +
-        q(p.pillar) +
-        "', " +
-        "'" +
-        p.campaign +
-        "', " +
-        "'" +
-        q(p.audience) +
-        "', " +
-        "'" +
-        q(p.notes) +
-        "', " +
-        "'ativa', " +
-        "'" +
-        OWNER_JSON +
-        "', " +
-        "'[]', '[]', " +
-        "'" +
-        p.created +
-        "', " +
-        "'" +
-        p.created +
-        "'" +
-        ')'
-      app.db().newQuery(sql).execute()
-    }
-
-    // 3. VERIFICAÇÃO — lê como a API lê, remontando o registro
-    let lidas = []
-    let erroLeitura = ''
-    try {
-      lidas = app.findRecordsByFilter('content_pieces', '', '-created', 50, 0)
-    } catch (e) {
-      erroLeitura = String(e)
-    }
-
-    const total = lidas.length
-    if (total !== 7) {
-      const vistos = lidas.map((r) => r.getString('group_key')).join(', ')
-      throw new Error(
-        '[0042] FALHOU: lidas=' +
-          total +
-          ' (esperado 7)' +
-          (erroLeitura ? ' | erro de leitura: ' + erroLeitura : '') +
-          (vistos ? ' | group_keys lidos: ' + vistos : ''),
-      )
-    }
-
-    // 4. confere que o dono devolve o Daniel e que a relação é lista
-    const fora = []
-    for (let i = 0; i < lidas.length; i++) {
-      const r = lidas[i]
-      if (r.getString('owner') !== OWNER_JSON) {
-        fora.push(r.getString('group_key') + ' owner=' + r.getString('owner'))
+    const lerTodas = () => {
+      try {
+        return app.findRecordsByFilter('content_pieces', '', '-created', 100, 0)
+      } catch (e) {
+        return { erro: String(e) }
       }
     }
-    if (fora.length) {
-      throw new Error('[0042] owner fora do formato em: ' + fora.join(' | '))
-    }
-  },
-  (app) => {
-    try {
-      const chaves = [
-        "'BF26-D1'",
-        "'BF26-D2'",
-        "'BF26-D3'",
-        "'BF26-D4'",
-        "'MEDNESP-ED1'",
-        "'MEDNESP-VOO'",
-        "'MEDNESP-TRANSFER'",
-      ].join(', ')
+
+    // --- 1. estado antes ---
+    const antes = lerTodas()
+    const antesLista = Array.isArray(antes) ? antes : []
+    const antesChaves = antesLista.map((r) => r.getString('group_key'))
+
+    // --- 2. regrava só o que faltar ---
+    for (let i = 0; i < pecas.length; i++) {
+      const p = pecas[i]
+      if (antesChaves.indexOf(p.gk) !== -1) continue
+
       app
         .db()
-        .newQuery('DELETE FROM content_pieces WHERE group_key IN (' + chaves + ')')
+        .newQuery("DELETE FROM content_pieces WHERE group_key = '" + p.gk + "'")
         .execute()
-    } catch (e) {
-      // nada a desfazer
+      app
+        .db()
+        .newQuery(
+          'INSERT INTO content_pieces ' +
+            '(id, title, summary, group_key, pillar, campaign, audience, notes, status, owner, categories, target_channels, created, updated) VALUES (' +
+            "'" +
+            p.id +
+            "', " +
+            "'" +
+            q(p.title) +
+            "', " +
+            "'" +
+            q(p.summary) +
+            "', " +
+            "'" +
+            p.gk +
+            "', " +
+            "'" +
+            q(p.pillar) +
+            "', " +
+            "'" +
+            p.campaign +
+            "', " +
+            "'" +
+            q(p.audience) +
+            "', " +
+            "'" +
+            q(p.notes) +
+            "', " +
+            "'ativa', " +
+            "'" +
+            OWNER_JSON +
+            "', " +
+            "'[]', '[]', " +
+            "'" +
+            p.created +
+            "', " +
+            "'" +
+            p.created +
+            "')",
+        )
+        .execute()
+    }
+
+    // --- 3. estado depois ---
+    const depois = lerTodas()
+    if (!Array.isArray(depois)) {
+      throw new Error('[0042] leitura falhou depois: ' + depois.erro)
+    }
+
+    if (depois.length !== 7) {
+      throw new Error(
+        '[0042] lidas=' +
+          depois.length +
+          ' (esperado 7).' +
+          (Array.isArray(antes) ? '' : ' Erro na leitura inicial: ' + antes.erro) +
+          ' group_keys: ' +
+          depois.map((r) => r.getString('group_key')).join(', '),
+      )
     }
   },
+  (app) => {},
 )

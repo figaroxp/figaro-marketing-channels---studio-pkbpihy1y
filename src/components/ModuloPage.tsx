@@ -419,8 +419,17 @@ function PaginaModulo({ config }: { config: ModuloConfig }) {
   const [aberto, setAberto] = useState(false)
   const [editando, setEditando] = useState<Any | null>(null)
 
+  // Sessão: a listRule exige @request.auth.id != '', e o PocketBase devolve
+  // lista VAZIA com status 200 quando a regra não casa. Sem isto, sessão
+  // vencida e coleção vazia têm exatamente a mesma cara na tela.
+  const authModel = pb.authStore.model as Any | null
+  const authValid = pb.authStore.isValid && !!authModel
+  const authEmail = (authModel?.email as string) || ''
+  const tokLabel = pb.authStore.token ? 'presente' : 'ausente'
+
   const lista = useQuery({
-    queryKey: ['modulo', config.colecao],
+    queryKey: ['modulo', config.colecao, authValid],
+    enabled: authValid,
     // DIAGNÓSTICO (06/12): a lista aparecia vazia sem dar erro. Motivos
     // possíveis: retry silencioso do React Query, 400 do PocketBase com
     // `data` de validação, ou `expand` inválido. Aqui nada é engolido:
@@ -538,6 +547,23 @@ function PaginaModulo({ config }: { config: ModuloConfig }) {
           </div>
         </CardHeader>
         <CardContent>
+          {!authValid && (
+            <div
+              role="status"
+              className="my-8 rounded-lg border border-amber-300 bg-amber-50 p-5 text-sm text-amber-900"
+            >
+              <p className="font-semibold">Sem sessão ativa neste navegador.</p>
+              <p className="mt-1">
+                O servidor devolve lista vazia com status 200 quando a requisição chega sem
+                autenticação — o mesmo sintoma de “nenhum registro”. Isto <strong>não</strong>{' '}
+                significa que os dados não existem.
+              </p>
+              <p className="mt-2 rounded bg-white/70 p-2 font-mono text-xs">
+                token={tokLabel} · email={authEmail || '—'}
+              </p>
+            </div>
+          )}
+
           {lista.isLoading ? (
             <p className="py-10 text-center text-sm text-muted-foreground">Carregando…</p>
           ) : lista.isError ? (
