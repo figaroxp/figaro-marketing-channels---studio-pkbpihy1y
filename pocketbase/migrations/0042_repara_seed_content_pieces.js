@@ -1,39 +1,32 @@
 // 0042_repara_seed_content_pieces.js
 //
-// DIAGNÓSTICO (06/12/2026): a requisição real da tela de Peças volta
-//   200 OK  api/collections/content_pieces/records  ->  items: []
-// Ou seja: a tela não falha, ela recebe lista vazia. O problema é o DADO,
-// não a consulta.
+// DIAGNÓSTICO (06/12/2026), a partir do log REAL da tela:
 //
-// Suspeitos no seed 0032, todos aqui corrigidos de uma vez:
-//   1) `id` com 14 caracteres (o padrão do PocketBase é 15: ^[a-z0-9]+$).
-//      SQL cru não valida, mas o registro passa a ser inválido ao ser lido.
-//   2) `owner` gravado como STRING SIMPLES ('33f61vv5t33zaj0'). Campo de
-//      relação guarda JSON ARRAY: '["id"]'. Valor fora do formato faz o
-//      registro falhar na deserialização da API.
-//   3) owner apontando para a conta do bot, não para o Daniel.
+//   GET /api/collections/content_pieces/records?page=1&perPage=1000
+//   -> 200 OK, items: []
 //
-// Esta migração APAGA as 7 linhas do seed e as regrava no formato correto.
-// Ao final ela CONTA as linhas de novo: se não houver 7, LANÇA ERRO com o
-// relatório (é o único jeito de eu ver dado de migração — console.log não
-// aparece nos logs). Se houver 7, termina em silêncio e a tela deve mostrar.
+// A tela não falha: a consulta roda e volta VAZIA (as outras coleções também
+// respondem 200). Ou seja, o problema é o DADO, não a tela nem a regra.
+//
+// Erros cometidos nas migrações anteriores, todos corrigidos aqui:
+//   1) 0032 gravou `id` com 14 caracteres. O PocketBase exige 15 (^[a-z0-9]+$).
+//   2) 0032 gravou `owner` como id solto; campo de relação guarda JSON array.
+//      0039 tentou consertar, mas o próprio SELECT nunca funcionou aqui.
+//   3) 0032/0037 nunca conferiram se a linha entrou: INSERT que não grava
+//      passa calado. Esta migração CONFERE.
+//
+// Estratégia: apagar por group_key (sem SELECT), regravar no formato correto
+// e VERIFICAR com findRecordsByFilter, que devolve array (vazio é seguro) e
+// remonta o registro — se o formato de relação estiver errado, é aqui que
+// aparece. Se não sobrirem 7 linhas legíveis, LANÇA ERRO com o relatório:
+// é o único caminho de dado de migração até mim (console.log não chega nos
+// logs; só request/hook/cron).
 
 migrate(
   (app) => {
-    const OWNER = '6yk8mzxvw0me9iz' // Daniel Kosttás
-    const rel = (id) => `'["${id}"]'` // formato de campo de relação
-
-    const contar = () => {
-      try {
-        const r = app.db().newQuery('SELECT COUNT(*) AS n FROM content_pieces').all()
-        const linha = r && r.length ? r[0] : null
-        return linha ? Number(linha.n !== undefined ? linha.n : linha['COUNT(*)']) : -1
-      } catch (e) {
-        return -1
-      }
-    }
-
-    const antes = contar()
+    const OWNER = '6yk8mzxvw0me9iz' // Daniel Kosttás (admin)
+    const OWNER_JSON = '["' + OWNER + '"]' // formato de campo de relação
+    const q = (s) => String(s).replace(/'/g, "''")
 
     const pecas = [
       {
@@ -45,7 +38,7 @@ migrate(
         summary: 'Hotéis até 68%, aluguel de carros até 25% e transfers até 15%',
         audience: 'Viajantes Figaro XP',
         notes:
-          'Uma peça = três idiomas (PT/EN/IT). Data de criação herdada da publicação de origem (23/11/2026).',
+          'Uma peça, três idiomas (PT/EN/IT). created herdado da publicação de origem (23/11/2026), não é a data em que a peça foi criada.',
         created: '2026-11-23 19:18:53.358Z',
       },
       {
@@ -57,7 +50,7 @@ migrate(
         summary: 'Até 35% de desconto na rota Florença–Veneza pelo trem de alta velocidade Italo',
         audience: 'Viajantes Itália',
         notes:
-          'Oferta nova em relação a D1, não repete hotel. Data herdada da publicação de origem (25/11/2026).',
+          'Oferta nova em relação a D1, não repete hotel. created herdado da publicação de origem (25/11/2026).',
         created: '2026-11-25 10:55:10.222Z',
       },
       {
@@ -69,7 +62,7 @@ migrate(
         summary: 'Critérios práticos para seleção de hotel com base em localização e logística',
         audience: 'Público geral de viagens',
         notes:
-          'Pilar C: dia sem oferta no meio da semana de BF. Data herdada da publicação de origem (25/11/2026).',
+          'Pilar C: dia sem oferta no meio da semana de BF. created herdado da publicação de origem (25/11/2026).',
         created: '2026-11-25 12:48:42.678Z',
       },
       {
@@ -80,7 +73,7 @@ migrate(
         title: 'BF D4 — Viator: 10% em qualquer experiência (código FALLSAVE10)',
         summary: 'Desconto de 10% em experiências e passeios com código FALLSAVE10',
         audience: 'Viajantes e turistas',
-        notes: 'Revisado pelo Daniel. Data herdada da publicação de origem (26/11/2026).',
+        notes: 'Revisado pelo Daniel. created herdado da publicação de origem (26/11/2026).',
         created: '2026-11-26 16:11:20.121Z',
       },
       {
@@ -92,7 +85,7 @@ migrate(
         summary: 'Pré-reserva exclusiva de unidades no Mar Hotel para congressistas',
         audience: 'Congressistas e participantes MEDNESP',
         notes:
-          'Estoque próprio: pré-reserva Figaro XP. Data herdada da publicação de origem (23/11/2026).',
+          'Estoque próprio: pré-reserva Figaro XP. created herdado da publicação de origem (23/11/2026).',
         created: '2026-11-23 19:18:53.359Z',
       },
       {
@@ -104,7 +97,7 @@ migrate(
         summary: 'Guia de malha aérea e conexões para chegada ao congresso',
         audience: 'Congressistas MEDNESP',
         notes:
-          'Cias aéreas informadas por Daniel. Data herdada da publicação de origem (23/11/2026).',
+          'Cias aéreas informadas por Daniel. created herdado da publicação de origem (23/11/2026).',
         created: '2026-11-23 19:18:53.359Z',
       },
       {
@@ -116,26 +109,24 @@ migrate(
         summary: 'Logística dedicada de transfer interno Figaro XP',
         audience: 'Congressistas MEDNESP',
         notes:
-          'Transfer com organização interna Figaro XP. Data herdada da publicação de origem (23/11/2026).',
+          'Transfer com organização interna Figaro XP. created herdado da publicação de origem (23/11/2026).',
         created: '2026-11-23 19:18:53.359Z',
       },
     ]
 
-    const q = (s) => s.replace(/'/g, "''")
-
-    // limpa qualquer resíduo com esses group_keys (inclusive as linhas
-    // malformadas da 0032)
+    // 1. limpa resíduo (inclusive ids de 14 chars da 0032) por group_key
     const chaves = pecas.map((p) => "'" + p.gk + "'").join(', ')
     app
       .db()
       .newQuery('DELETE FROM content_pieces WHERE group_key IN (' + chaves + ')')
       .execute()
 
+    // 2. grava no formato que a API sabe ler
     for (let i = 0; i < pecas.length; i++) {
       const p = pecas[i]
       const sql =
         'INSERT INTO content_pieces ' +
-        '(id, title, summary, group_key, pillar, campaign, audience, notes, status, owner, created, updated) VALUES (' +
+        '(id, title, summary, group_key, pillar, campaign, audience, notes, status, owner, categories, target_channels, created, updated) VALUES (' +
         "'" +
         p.id +
         "', " +
@@ -161,8 +152,10 @@ migrate(
         q(p.notes) +
         "', " +
         "'ativa', " +
-        rel(OWNER) +
-        ', ' +
+        "'" +
+        OWNER_JSON +
+        "', " +
+        "'[]', '[]', " +
         "'" +
         p.created +
         "', " +
@@ -173,25 +166,37 @@ migrate(
       app.db().newQuery(sql).execute()
     }
 
-    const depois = contar()
+    // 3. VERIFICAÇÃO — lê como a API lê, remontando o registro
+    let lidas = []
+    let erroLeitura = ''
+    try {
+      lidas = app.findRecordsByFilter('content_pieces', '', '-created', 50, 0)
+    } catch (e) {
+      erroLeitura = String(e)
+    }
 
-    // relatório: só faz barulho se o resultado não for o esperado
-    if (depois !== 7) {
-      let amostra = ''
-      try {
-        const r = app.db().newQuery('SELECT id, group_key, owner FROM content_pieces LIMIT 3').all()
-        amostra = JSON.stringify(r)
-      } catch (e) {
-        amostra = 'falhou ler amostra: ' + e
-      }
+    const total = lidas.length
+    if (total !== 7) {
+      const vistos = lidas.map((r) => r.getString('group_key')).join(', ')
       throw new Error(
-        '[0042] FALHOU: antes=' +
-          antes +
-          ' depois=' +
-          depois +
-          ' (esperado 7). Amostra: ' +
-          amostra,
+        '[0042] FALHOU: lidas=' +
+          total +
+          ' (esperado 7)' +
+          (erroLeitura ? ' | erro de leitura: ' + erroLeitura : '') +
+          (vistos ? ' | group_keys lidos: ' + vistos : ''),
       )
+    }
+
+    // 4. confere que o dono devolve o Daniel e que a relação é lista
+    const fora = []
+    for (let i = 0; i < lidas.length; i++) {
+      const r = lidas[i]
+      if (r.getString('owner') !== OWNER_JSON) {
+        fora.push(r.getString('group_key') + ' owner=' + r.getString('owner'))
+      }
+    }
+    if (fora.length) {
+      throw new Error('[0042] owner fora do formato em: ' + fora.join(' | '))
     }
   },
   (app) => {
