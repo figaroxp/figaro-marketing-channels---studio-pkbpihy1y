@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T14:15:46.255Z",
+  "generatedAt": "2026-12-06T14:16:41.414Z",
   "collections": [
     {
       "name": "users",
@@ -445,20 +445,6 @@
           "required": false,
           "system": false,
           "collectionRef": "assets"
-        },
-        {
-          "name": "gossip_pillar",
-          "type": "select",
-          "required": false,
-          "system": false,
-          "selectValues": [
-            "LIVE",
-            "NIGHTLIFE",
-            "TOURISM",
-            "TRAVEL",
-            "GASTRONOMY",
-            "BOTTEGA 15"
-          ]
         },
         {
           "name": "owner",

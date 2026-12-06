@@ -244,7 +244,6 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { nome: 'notes', rotulo: 'Observações', tipo: 'textarea', larga: true },
       { nome: 'asset', rotulo: 'Artigo vinculado', tipo: 'relacao', colecao: 'assets' },
       { nome: 'category_slugs', rotulo: 'Categorias (texto)', tipo: 'text', larga: true },
-      { nome: 'gossip_pillar', rotulo: 'Pilar Gossip', tipo: 'select', opcoes: PILARES },
       { nome: 'published_at', rotulo: 'Publicado em', tipo: 'data' },
       { nome: 'views', rotulo: 'Visualizações', tipo: 'numero' },
       { nome: 'reactions', rotulo: 'Reações', tipo: 'numero' },
