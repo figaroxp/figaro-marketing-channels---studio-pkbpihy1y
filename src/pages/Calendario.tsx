@@ -53,32 +53,36 @@ export default function Calendario() {
   const [modo, setModo] = useState<'semana' | 'mes'>('semana')
   const [ref, setRef] = useState(() => new Date())
 
+  // CORRIGIDO 06/12/2026: este arquivo também estava no mundo pré-0018 —
+  // consultava `pautas`/`artigos` (hoje `briefs`/`assets`) e lia `semana`,
+  // `tema` e `publicado_em`. Tudo 404 e campo vazio: o calendário aparecia
+  // em branco, como se não houvesse pauta nem publicação nenhuma.
   const pautas = useQuery({
-    queryKey: ['calendario', 'pautas'],
-    queryFn: () => pb.collection('pautas').getFullList() as unknown as Promise<Any[]>,
+    queryKey: ['calendario', 'briefs'],
+    queryFn: () => pb.collection('briefs').getFullList() as unknown as Promise<Any[]>,
   })
   const artigos = useQuery({
-    queryKey: ['calendario', 'artigos'],
-    queryFn: () => pb.collection('artigos').getFullList() as unknown as Promise<Any[]>,
+    queryKey: ['calendario', 'assets'],
+    queryFn: () => pb.collection('assets').getFullList() as unknown as Promise<Any[]>,
   })
 
   const eventos = useMemo<Evento[]>(() => {
     const evs: Evento[] = []
     for (const p of pautas.data || []) {
-      if (p.semana && p.status !== 'descartada') {
+      if (p.week && p.status !== 'descartada') {
         evs.push({
-          data: String(p.semana).slice(0, 10),
-          titulo: p.tema ?? 'Pauta',
+          data: String(p.week).slice(0, 10),
+          titulo: p.topic ?? 'Pauta',
           tipo: 'pauta',
           id: p.id,
         })
       }
     }
     for (const a of artigos.data || []) {
-      if (a.publicado_em) {
+      if (a.published_at) {
         evs.push({
-          data: String(a.publicado_em).slice(0, 10),
-          titulo: a.titulo ?? 'Artigo',
+          data: String(a.published_at).slice(0, 10),
+          titulo: a.title ?? 'Artigo',
           tipo: 'artigo',
           id: a.id,
         })
