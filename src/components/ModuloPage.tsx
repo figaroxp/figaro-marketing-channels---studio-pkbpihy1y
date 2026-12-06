@@ -161,7 +161,11 @@ function FormRegistro({
     for (const c of config.campos) {
       inicial[c.nome] =
         registro?.[c.nome] ??
-        (c.tipo === 'multi' || c.tipo === 'categorias_multi' ? [] : c.tipo === 'bool' ? false : '')
+        (c.tipo === 'multi' || c.tipo === 'categorias_multi' || c.tipo === 'relacao_multi'
+          ? []
+          : c.tipo === 'bool'
+            ? false
+            : '')
     }
     return inicial
   })
@@ -190,7 +194,9 @@ function FormRegistro({
         if (c.sistema) continue // campos de sistema (ex: sync_pending) nunca vão no form
         const v = valores[c.nome]
         if (c.tipo === 'numero') payload[c.nome] = v === '' || v === null ? null : Number(v)
-        else if (c.tipo === 'multi' || c.tipo === 'categorias_multi') payload[c.nome] = v || []
+        else if (c.tipo === 'multi' || c.tipo === 'categorias_multi' || c.tipo === 'relacao_multi')
+          // relação múltipla é lista de ids: mandar string quebraria o PATCH
+          payload[c.nome] = Array.isArray(v) ? v : v ? [v] : []
         else payload[c.nome] = v === '' ? '' : v
       }
       if (editando) await pb.collection(config.colecao).update(registro!.id, payload)
@@ -587,7 +593,7 @@ function PaginaModulo({ config }: { config: ModuloConfig }) {
             <DialogTitle>
               {editando
                 ? `Editar ${config.titulo.toLowerCase()}`
-                : `Novo em ${config.titulo.toLowerCase()}`}
+                : `Novo registro — ${config.titulo}`}
             </DialogTitle>
             <DialogDescription>
               {editando
