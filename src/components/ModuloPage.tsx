@@ -91,7 +91,10 @@ function ValorCelula({
 
   if (campo?.tipo === 'categorias_multi') {
     const ids: string[] = bruto || []
-    const nos = ((registro.expand?.categorias as Any[] | undefined) || []).filter((c) =>
+    // Corrigido 06/12: a coleção é `categories` e o rótulo é `label_pt`
+    // (o antigo `categorias`/`rotulo_pt` sumiu na migração 0018 e o badge
+    // saía em branco).
+    const nos = ((registro.expand?.categories as Any[] | undefined) || []).filter((c) =>
       ids.includes(c.id),
     )
     if (!nos.length) return <span>—</span>
@@ -103,7 +106,7 @@ function ValorCelula({
             variant="outline"
             className="whitespace-nowrap border-neutral-200 bg-neutral-50 font-normal text-neutral-700"
           >
-            {c.rotulo_pt}
+            {c.label_pt}
           </Badge>
         ))}
       </div>
@@ -127,7 +130,7 @@ function ValorCelula({
   if (campo?.tipo === 'relacao') {
     const expandido = registro.expand?.[col]
     const rotulo = expandido
-      ? (expandido[campo.rotuloRelacao ?? 'titulo'] ?? expandido.termo ?? expandido.id)
+      ? (expandido[campo.rotuloRelacao ?? 'title'] ?? expandido.label_pt ?? expandido.id)
       : bruto
     return <span className="block max-w-[180px] truncate">{String(rotulo)}</span>
   }

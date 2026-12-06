@@ -24,9 +24,11 @@ import {
   Send,
   Tag,
   Network,
+  Layers,
 } from 'lucide-react'
 const itens = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/pecas', label: 'Peças', icon: Layers },
   { to: '/materiais', label: 'Materiais', icon: Send },
   { to: '/ofertas', label: 'Ofertas', icon: Tag },
   { to: '/canais', label: 'Canais', icon: Radio },

@@ -1,18 +1,26 @@
 /**
  * Campo "Categorias" — seleção múltipla opcional da taxonomia (4 níveis).
  *
- * Mostra a hierarquia macrocategoria → categoria → subcategoria → segmento
- * em cascata: escolha um nível, o seguinte lista só os filhos. Cada nível
+ * CORRIGIDO 06/12/2026 — este componente estava apontando para o mundo
+ * pré-0018: consultava a coleção `categorias` (renomeada para `categories`)
+ * e lia campos que não existem mais (`nivel`, `ordem`, `rotulo_pt`).
+ * Resultado: 404 silencioso, lista vazia, "Nenhum item neste nível" em
+ * TODAS as telas que usam categorias. Não quebrava a página — só sumia
+ * com a função, que é pior.
+ *
+ * Regra de idioma: coleção e campo em INGLÊS (`categories`, `level`,
+ * `sort_order`, `label_pt`); valor de select também em inglês
+ * (`macro`, `category`, `subcategory`, `segment`); rótulo na tela em pt-BR.
+ *
+ * Mostra a hierarquia macro → categoria → subcategoria → segmento em
+ * cascata: escolha um nível, o seguinte lista só os filhos. Cada nível
  * adicionado vira uma "trilha" (chip) na seleção — é permitido marcar um nó
- * de qualquer nível (ex.: só a macrocategoria "Ingressos Ao Vivo", ou a
- * subcategoria "Opera & Classical") e combinar nós de ramos diferentes.
+ * de qualquer nível e combinar nós de ramos diferentes.
  *
  * Visual/UX:
  * - popover contido (largura fixa ~20rem, altura máx. com scroll interno),
  *   aberto em portal para não ser cortado pelo overflow do modal;
- * - breadcrumb clicável com o rótulo do nó escolhido em cada nível — dá para
- *   voltar a qualquer nível anterior (inclusive à raiz) com um clique, sem
- *   fechar o popover ou trocar de ramo via fechar/reabrir;
+ * - breadcrumb clicável com o rótulo do nó escolhido em cada nível;
  * - o rótulo digitado na busca é mantido ao descer um nível.
  */
 
@@ -32,45 +40,45 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ChevronRight, ChevronsUpDown, X } from 'lucide-react'
 
+/** Nó da taxonomia como o banco devolve (nomes em inglês). */
 export interface CategoriaOpcao {
   id: string
   slug: string
-  nivel: 'macrocategoria' | 'categoria' | 'subcategoria' | 'segmento'
+  level: 'macro' | 'category' | 'subcategory' | 'segment'
   parent: string
-  ordem: number
-  rotulo_pt: string
-  rotulo_en: string
-  rotulo_it: string
-  rotulo_fr: string
-  rotulo_es: string
-  rotulo_de: string
+  sort_order: number
+  label_pt: string
+  label_en: string
+  label_it: string
+  label_fr: string
+  label_es: string
+  label_de: string
 }
 
-const NIVEIS = ['macrocategoria', 'categoria', 'subcategoria', 'segmento'] as const
+const NIVEIS = ['macro', 'category', 'subcategory', 'segment'] as const
 type Nivel = (typeof NIVEIS)[number]
 
 const ROTULO_NIVEL: Record<Nivel, string> = {
-  macrocategoria: 'Macrocategoria',
-  categoria: 'Categoria',
-  subcategoria: 'Subcategoria',
-  segmento: 'Segmento',
+  macro: 'Macrocategoria',
+  category: 'Categoria',
+  subcategory: 'Subcategoria',
+  segment: 'Segmento',
 }
 
 const ROTULO_NIVEL_CURTO: Record<Nivel, string> = {
-  macrocategoria: 'macro',
-  categoria: 'cat',
-  subcategoria: 'sub',
-  segmento: 'seg',
+  macro: 'macro',
+  category: 'cat',
+  subcategory: 'sub',
+  segment: 'seg',
 }
 
 let cache: CategoriaOpcao[] | null = null
 
 export async function carregarCategorias(): Promise<CategoriaOpcao[]> {
   if (cache) return cache
-  cache = (await pb.collection('categorias').getFullList({
-    sort: 'ordem',
-    fields:
-      'id,slug,nivel,parent,ordem,rotulo_pt,rotulo_en,rotulo_it,rotulo_fr,rotulo_es,rotulo_de',
+  cache = (await pb.collection('categories').getFullList({
+    sort: 'sort_order',
+    fields: 'id,slug,level,parent,sort_order,label_pt,label_en,label_it,label_fr,label_es,label_de',
   })) as unknown as CategoriaOpcao[]
   return cache
 }
@@ -79,11 +87,11 @@ interface Trilha {
   nivel: Nivel
   /** rótulo do nó escolhido no nível ANTERIOR (o pai desta lista) */
   rotuloPai?: string
-  /** ids das opções do próximo nível (filhos do nó escolhido) */
+  /** opções do próximo nível (filhos do nó escolhido) */
   filhos: CategoriaOpcao[]
 }
 
-const RAIZ: Trilha = { nivel: 'macrocategoria', filhos: [] }
+const RAIZ: Trilha = { nivel: 'macro', filhos: [] }
 
 export function CategoriasSelect({
   value,
@@ -138,7 +146,7 @@ export function CategoriasSelect({
 
   /** Desce um nível: empilha a lista de filhos e limpa a busca. */
   const descender = (no: CategoriaOpcao) => {
-    const idx = NIVEIS.indexOf(no.nivel)
+    const idx = NIVEIS.indexOf(no.level)
     const proximo = NIVEIS[idx + 1]
     if (!proximo) return
     const filhos = filhosDe.get(no.id) ?? []
@@ -146,7 +154,7 @@ export function CategoriasSelect({
     setBusca('')
     setTrilhas((atuais) => [
       ...atuais.slice(0, idx),
-      { nivel: no.nivel, rotuloPai: no.rotulo_pt, filhos: [] },
+      { nivel: no.level, rotuloPai: no.label_pt, filhos: [] },
       { nivel: proximo, filhos },
     ])
   }
@@ -158,7 +166,7 @@ export function CategoriasSelect({
   }
 
   const trilhaAtual = trilhas[trilhas.length - 1]
-  const nivelAtual = trilhaAtual?.nivel ?? 'macrocategoria'
+  const nivelAtual = trilhaAtual?.nivel ?? 'macro'
   const naRaiz = trilhas.length === 1
 
   // Na raiz, os filhos vêm do mapa (a trilha inicial não guarda filhos).
@@ -249,12 +257,12 @@ export function CategoriasSelect({
               <CommandGroup>
                 {filhosNivelAtual.map((no) => {
                   const temFilhos = (filhosDe.get(no.id) ?? []).length > 0
-                  const ultimoNivel = no.nivel === 'segmento'
+                  const ultimoNivel = no.level === 'segment'
                   const selecionado = value.includes(no.id)
                   return (
                     <CommandItem
                       key={no.id}
-                      value={no.rotulo_pt}
+                      value={no.label_pt}
                       onSelect={() => selecionar(no)}
                       className="cursor-pointer aria-selected:bg-accent/50"
                     >
@@ -269,9 +277,9 @@ export function CategoriasSelect({
                       >
                         {selecionado ? '✓' : ''}
                       </span>
-                      <span className="flex-1 truncate">{no.rotulo_pt}</span>
+                      <span className="flex-1 truncate">{no.label_pt}</span>
                       <Badge variant="outline" className="ml-2 shrink-0 text-[10px] uppercase">
-                        {ROTULO_NIVEL_CURTO[no.nivel]}
+                        {ROTULO_NIVEL_CURTO[no.level]}
                       </Badge>
                       {temFilhos && !ultimoNivel && (
                         <Button
@@ -283,7 +291,7 @@ export function CategoriasSelect({
                             e.stopPropagation()
                             descender(no)
                           }}
-                          aria-label={`Abrir subníveis de ${no.rotulo_pt}`}
+                          aria-label={`Abrir subníveis de ${no.label_pt}`}
                         >
                           <ChevronsUpDown className="h-3.5 w-3.5" />
                         </Button>
@@ -305,14 +313,14 @@ export function CategoriasSelect({
             return (
               <Badge key={id} variant="secondary" className="gap-1 pr-1">
                 <span className="text-[10px] uppercase text-muted-foreground">
-                  {ROTULO_NIVEL_CURTO[no.nivel]}
+                  {ROTULO_NIVEL_CURTO[no.level]}
                 </span>
-                {no.rotulo_pt}
+                {no.label_pt}
                 <button
                   type="button"
                   className="rounded-sm p-0.5 hover:bg-background/60"
                   onClick={() => selecionar(no)}
-                  aria-label={`Remover ${no.rotulo_pt}`}
+                  aria-label={`Remover ${no.label_pt}`}
                 >
                   <X className="h-3 w-3" />
                 </button>
