@@ -125,8 +125,8 @@ export const MODULOS: Record<string, ModuloConfig> = {
     campoTitulo: 'title',
     ordenar: '-created',
     expandir: 'categories,target_channels,owner',
-    colunas: ['group_key', 'title', 'campaign', 'pillar', 'gossip_pillar', 'categories', 'status'],
-    filtros: ['campaign', 'status', 'gossip_pillar'],
+    colunas: ['group_key', 'title', 'campaign', 'pillar', 'categories', 'status'],
+    filtros: ['campaign', 'status'],
     busca: ['title', 'summary', 'group_key', 'audience'],
     campos: [
       { nome: 'title', rotulo: 'Título', tipo: 'text', obrigatorio: true, larga: true },
@@ -151,16 +151,10 @@ export const MODULOS: Record<string, ModuloConfig> = {
         placeholder: 'D — Oportunidades selecionadas',
         larga: true,
       },
-      {
-        nome: 'gossip_pillar',
-        rotulo: 'Pilar Gossip',
-        tipo: 'select',
-        opcoes: PILARES,
-      },
       { nome: 'audience', rotulo: 'Público', tipo: 'text', larga: true },
       {
         nome: 'categories',
-        rotulo: 'Categorias (taxonomia)',
+        rotulo: 'Macro → Segmento (taxonomia)',
         tipo: 'categorias_multi',
       },
       {

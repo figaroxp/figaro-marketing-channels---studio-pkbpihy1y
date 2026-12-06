@@ -421,12 +421,26 @@ function PaginaModulo({ config }: { config: ModuloConfig }) {
 
   const lista = useQuery({
     queryKey: ['modulo', config.colecao],
-    queryFn: () =>
-      pb
-        .collection(config.colecao)
-        .getFullList({ sort: config.ordenar, expand: config.expandir }) as unknown as Promise<
-        Any[]
-      >,
+    // DIAGNÓSTICO (06/12): a lista aparecia vazia sem dar erro. Motivos
+    // possíveis: retry silencioso do React Query, 400 do PocketBase com
+    // `data` de validação, ou `expand` inválido. Aqui nada é engolido:
+    // o status HTTP e a mensagem crua vão para a tela e para o console.
+    queryFn: async () => {
+      try {
+        return (await pb.collection(config.colecao).getFullList({
+          sort: config.ordenar,
+          expand: config.expandir,
+        })) as unknown as Any[]
+      } catch (e: any) {
+        const status = e?.status ?? e?.statusCode ?? '?'
+        const msg =
+          e?.response?.message ?? e?.message ?? (typeof e === 'string' ? e : 'erro desconhecido')
+        const dados = e?.response?.data ? JSON.stringify(e.response.data) : ''
+        console.error('[lista] ' + config.colecao + ' falhou', status, msg, dados)
+        throw new Error('HTTP ' + status + ' — ' + msg + (dados ? ' — ' + dados : ''))
+      }
+    },
+    retry: false,
   })
 
   const registros = useMemo(() => {
