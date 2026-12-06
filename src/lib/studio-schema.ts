@@ -216,8 +216,16 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitulo: 'Peças prontas para publicar, por canal, pilar e oferta.',
     campoTitulo: 'title',
     ordenar: '-scheduled_for',
-    expandir: 'channel',
-    colunas: ['tracking_code', 'title', 'status', 'pillar', 'channel', 'scheduled_for'],
+    expandir: 'channel,approved_by,reviewed_by,realized_by',
+    colunas: [
+      'tracking_code',
+      'title',
+      'status',
+      'pillar',
+      'channel',
+      'scheduled_for',
+      'realized_at',
+    ],
     filtros: ['status', 'validation', 'channel'],
     busca: ['title', 'body', 'tracking_code'],
     campos: [
@@ -236,6 +244,12 @@ export const MODULOS: Record<string, ModuloConfig> = {
         rotuloRelacao: 'code',
       },
       { nome: 'scheduled_for', rotulo: 'Data prevista', tipo: 'data' },
+      {
+        nome: 'scheduled_time',
+        rotulo: 'Hora sugerida',
+        tipo: 'text',
+        placeholder: '18:00',
+      },
       { nome: 'body', rotulo: 'Texto', tipo: 'textarea', larga: true },
       {
         nome: 'pillar',
@@ -279,13 +293,53 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { nome: 'notes', rotulo: 'Observações', tipo: 'textarea', larga: true },
       { nome: 'asset', rotulo: 'Artigo vinculado', tipo: 'relacao', colecao: 'assets' },
       { nome: 'category_slugs', rotulo: 'Categorias (texto)', tipo: 'text', larga: true },
-      { nome: 'published_at', rotulo: 'Publicado em', tipo: 'data' },
+      // ── Decisão ────────────────────────────────────────────────────
+      // `review_note` é o canal do "não aprovado": o motivo fica no
+      // registro e é o que quem produziu lê ao reabrir (0065).
+      {
+        nome: 'review_note',
+        rotulo: 'Motivo / observação da decisão',
+        tipo: 'textarea',
+        larga: true,
+      },
+      { nome: 'revision', rotulo: 'Revisões', tipo: 'numero', sistema: true },
+      {
+        nome: 'approved_by',
+        rotulo: 'Aprovado por',
+        tipo: 'relacao',
+        colecao: 'users',
+        rotuloRelacao: 'name',
+        sistema: true,
+      },
+      { nome: 'approved_at', rotulo: 'Aprovado em', tipo: 'data', sistema: true },
+      {
+        nome: 'reviewed_by',
+        rotulo: 'Decidido por',
+        tipo: 'relacao',
+        colecao: 'users',
+        rotuloRelacao: 'name',
+        sistema: true,
+      },
+      { nome: 'reviewed_at', rotulo: 'Decidido em', tipo: 'data', sistema: true },
+      // ── Realizado ──────────────────────────────────────────────────
+      // `realized_at` não é `published_at`: o segundo é quando o status
+      // virou `publicado`; o primeiro é quando a pessoa CONFIRMA que colou
+      // e agendou no canal. É essa diferença que mede o ritmo real.
+      { nome: 'realized_at', rotulo: 'Realizado em', tipo: 'data' },
+      { nome: 'realized_note', rotulo: 'Observação do realizado', tipo: 'textarea', larga: true },
+      {
+        nome: 'realized_by',
+        rotulo: 'Realizado por',
+        tipo: 'relacao',
+        colecao: 'users',
+        rotuloRelacao: 'name',
+        sistema: true,
+      },
+      { nome: 'published_at', rotulo: 'Publicado em', tipo: 'data', sistema: true },
       { nome: 'views', rotulo: 'Visualizações', tipo: 'numero' },
       { nome: 'reactions', rotulo: 'Reações', tipo: 'numero' },
       { nome: 'clicks', rotulo: 'Cliques', tipo: 'numero' },
       { nome: 'conversations', rotulo: 'Conversas geradas', tipo: 'numero' },
-      { nome: 'approved_by', rotulo: 'Aprovado por', tipo: 'text' },
-      { nome: 'approved_at', rotulo: 'Aprovado em', tipo: 'data' },
       { nome: 'sync_pending', rotulo: 'Pendente de sync', tipo: 'bool', sistema: true },
     ],
   },
