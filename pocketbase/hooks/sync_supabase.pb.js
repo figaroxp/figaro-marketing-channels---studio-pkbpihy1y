@@ -5,12 +5,12 @@
 // ARQUITETURA (03/12/2026 · Daniel + Core Engine)
 //   O Skip NÃO fala com o Supabase. Ele fala SÓ com o Cloudflare Worker,
 //   que valida a assinatura HMAC e grava no schema `marketingchannels`.
-//   `marketingchannels` fica FORA das Exposed Schemas.
+//   `marketingchannels` é exposto no Data API com RLS fechada: `anon` e
+//   `authenticated` não têm privilégio nenhum, só o `service_role` do Worker.
 //
 // CREDENCIAL DO SKIP — nenhuma chave do Supabase
 //     WORKER_COMMIT_URL  https://<worker>.workers.dev/marketingchannels/commit
 //     HMAC_SECRET        32+ bytes aleatórios; o MESMO valor no Worker
-//                        (wrangler secret put HMAC_SECRET)
 //
 // CONTRATO DO WORKER (marketing-schema/002_worker_commit.js)
 //   POST <WORKER_COMMIT_URL>
@@ -21,15 +21,26 @@
 //   201 criado · 200 já existia (deduplicated) · 401 assinatura
 //   400 payload · 429 rate limited · 500 erro do Postgres
 //
-// VALORES DE STATUS — conferidos no banco em 03/12, NÃO são os que eu
-// tinha na memória. Os nomes de campo estão em inglês, mas os VALORES dos
-// selects continuam em português (a migração 0020 não pegou — armadilha
-// conhecida do PocketBase: alterar f.values de SelectField não persiste).
+// VALORES DE STATUS — conferidos no banco, NÃO são os que eu tinha na
+// memória. Os nomes de campo estão em inglês, mas os VALORES dos selects
+// continuam em português (a migração 0020 não pegou — armadilha conhecida
+// do PocketBase: alterar f.values de SelectField não persiste).
 //   publications.status: rascunho · aprovado · publicado · descartado
 //   assets.status:       pauta · rascunho · em teste · pronto Core ·
 //                        publicado · arquivado
 // Por isso o gatilho compara 'aprovado' e 'pronto Core', e a linha enviada
 // ao Core leva status 'approved' — a tradução acontece aqui, na borda.
+//
+// LIMPEZA 06/12/2026 (auditoria de Frankenstein):
+//   · `gossip_pillar` REMOVIDO do hook. Era fallback de `pillar`, mas o campo
+//     não existe mais em nenhuma coleção (migrações 0041 e 0046) — foi
+//     substituído pela taxonomia (`categories`), conforme correção de
+//     conceito do Daniel: não existe "pilar de canal".
+//     Verificado antes de remover: `getString` em campo inexistente devolve
+//     "" e NÃO lança, então o hook não estava quebrando — mas o fallback
+//     morto é exatamente o tipo de resto que confunde a próxima leitura.
+//   · `pillar` agora é ENUM com valor em inglês
+//     (inspiration/culture/concierge/opportunities/inside).
 //
 // NOTA (JSVM, verificado): cada callback roda em VM isolado — nenhuma
 // const/function de nível superior é visível dentro do callback.
@@ -41,7 +52,7 @@ onRecordAfterUpdateSuccess(
       const antes = e.record.original().getString('status')
       const agora = e.record.getString('status')
 
-      // O gatilho NÃO pode depender de idempotency_key vazio: os 9 posts que
+      // O gatilho NÃO pode depender de idempotency_key vazio: os posts que
       // já existem foram semeados com chave. A idempotência do Core é a coluna
       // UNIQUE do idempotency_key — se a linha já existe, o Worker responde
       // 'deduplicated' e nada duplica. Idempotência é do destino, não do gatilho.
@@ -87,11 +98,11 @@ onRecordAfterUpdateSuccess(
             publication: {
               channel_ref: channelRef,
               asset_key: null, // publications não tem relation com assets preenchida por chave
-              offer_key: null, // publications NÃO tem campo de oferta — ver nota abaixo
+              offer_key: null, // publications NÃO tem campo de oferta — ver nota no README
               copy_blocks: e.record.getString('body') ? [e.record.getString('body')] : [],
               funnel: e.record.getString('funnel_stage') || null,
               click_destination: e.record.getString('click_destination') || null,
-              pillar: e.record.getString('pillar') || e.record.getString('gossip_pillar') || null,
+              pillar: e.record.getString('pillar') || null,
               tracking_code: e.record.getString('tracking_code') || null,
               scheduled_for: e.record.getString('scheduled_for') || null,
               approved_by_ref: e.record.getString('approved_by') || null,
@@ -226,7 +237,7 @@ cronAdd('retry_commit_worker', '*/15 * * * *', async () => {
           copy_blocks: m.getString('body') ? [m.getString('body')] : [],
           funnel: m.getString('funnel_stage') || null,
           click_destination: m.getString('click_destination') || null,
-          pillar: m.getString('pillar') || m.getString('gossip_pillar') || null,
+          pillar: m.getString('pillar') || null,
           tracking_code: m.getString('tracking_code') || null,
           scheduled_for: m.getString('scheduled_for') || null,
           approved_by_ref: m.getString('approved_by') || null,
