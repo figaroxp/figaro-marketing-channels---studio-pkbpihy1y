@@ -1,22 +1,18 @@
 // Autoria automática nas coleções com regra de dono.
 //
-// ATUALIZADO 06/12/2026 (pedido do Daniel):
-//   "Glossário precisa de quem criou e atualizou."
-//
-//   `glossary` agora TEM os campos `owner` (quem criou) e `updated_by`
-//   (quem alterou por último), criados pela migração 0061. Antes o hook
-//   tentava gravar `owner` numa coleção sem esse campo — no-op silencioso
-//   que a auditoria de Frankenstein pegou.
-//
-//   `experiences` entra na lista: é coleção nova, com dono.
+// ATUALIZADO 06/12/2026 (auditoria de Frankenstein):
+//   · `offers` ENTROU na lista. A auditoria mostrou `offers.owner => 0/16`:
+//     quem cria oferta nunca ficava gravado, e o índice
+//     `idx_ofertas_responsavel` existia sem uso. A regra de update de
+//     `offers` é "dono ou admin", então sem carimbar o dono ninguém edita
+//     a oferta depois de criada.
+//   · `experiences` já estava (criada na 0061).
+//   · `glossary` grava `owner` e `updated_by`.
 //
 // Regras:
 // - no create, carimba `owner` com e.auth.id — NUNCA do corpo da requisição.
-//   Em `glossary`, carimba também `updated_by` (quem criou é quem atualizou
-//   primeiro).
 // - no update, restaura o `owner` gravado (imutável via API) e carimba
-//   `updated_by` com quem está salvando. Em `glossary`, o `updated_by` é
-//   intencionalmente atualizado — é a razão de o campo existir.
+//   `updated_by` quando a coleção tem esse campo.
 //
 // Nota (JSVM): a lista fica inline em cada callback, porque o VM do handler
 // não enxerga declaração de nível superior.
@@ -28,6 +24,7 @@ onRecordCreateRequest((e) => {
     nome === 'publications' ||
     nome === 'content_pieces' ||
     nome === 'experiences' ||
+    nome === 'offers' ||
     nome === 'assets' ||
     nome === 'briefs' ||
     nome === 'variants' ||
@@ -55,6 +52,7 @@ onRecordUpdateRequest((e) => {
     nome === 'publications' ||
     nome === 'content_pieces' ||
     nome === 'experiences' ||
+    nome === 'offers' ||
     nome === 'assets' ||
     nome === 'briefs' ||
     nome === 'variants' ||
