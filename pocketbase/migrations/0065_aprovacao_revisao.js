@@ -74,7 +74,7 @@ migrate(
     // publicações. Não há valor a migrar; a troca é segura.
     // ───────────────────────────────────────────────────────────────
     const campoAtual = col.fields.getByName('approved_by')
-    if (campoAtual && campoAtual.type !== 'relation') {
+    if (campoAtual && campoAtual.type() !== 'relation') {
       // guarda de segurança: se APARECEU valor de texto, para e avisa em vez
       // de apagar silenciosamente o nome de quem aprovou.
       let comValor = []
@@ -191,8 +191,8 @@ migrate(
     }
 
     const ab = depois.fields.getByName('approved_by')
-    if (ab && ab.type !== 'relation') {
-      problemas.push('approved_by continua ' + ab.type + ' (esperado relation)')
+    if (ab && ab.type() !== 'relation') {
+      problemas.push('approved_by continua ' + ab.type() + ' (esperado relation)')
     }
 
     // read-back: as 9 publicações continuam legíveis e o status segue o mesmo
