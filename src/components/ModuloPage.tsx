@@ -55,6 +55,15 @@ const fmtUrl = (u?: string) => {
   }
 }
 
+/**
+ * Rótulo de um registro de relação. Ordem: o campo indicado pelo módulo,
+ * depois os rótulos reais das coleções (title, label_pt, name).
+ * O `termo` que existia aqui era do esquema anterior à migração 0018 e
+ * fazia a opção aparecer vazia nos selects de relação.
+ */
+const rotuloDe = (registro: Any, campo?: string) =>
+  registro[campo ?? 'title'] ?? registro.label_pt ?? registro.name ?? registro.id
+
 /** Renderiza o valor de uma coluna da lista conforme o campo. */
 function ValorCelula({
   config,
@@ -129,10 +138,11 @@ function ValorCelula({
   if (campo?.tipo === 'multi') return <span>{(bruto as string[]).join(', ')}</span>
   if (campo?.tipo === 'relacao') {
     const expandido = registro.expand?.[col]
-    const rotulo = expandido
-      ? (expandido[campo.rotuloRelacao ?? 'title'] ?? expandido.label_pt ?? expandido.id)
-      : bruto
-    return <span className="block max-w-[180px] truncate">{String(rotulo)}</span>
+    return (
+      <span className="block max-w-[180px] truncate">
+        {expandido ? String(rotuloDe(expandido, campo.rotuloRelacao)) : String(bruto)}
+      </span>
+    )
   }
   if (campo?.tipo === 'select') {
     return (
@@ -317,7 +327,7 @@ function FormRegistro({
                           ) : (
                             (dadosRelacoes.data?.[c.colecao!] || []).map((r: Any) => (
                               <SelectItem key={r.id} value={r.id}>
-                                {r[c.rotuloRelacao ?? 'titulo'] ?? r.termo ?? r.id}
+                                {String(rotuloDe(r, c.rotuloRelacao))}
                               </SelectItem>
                             ))
                           )}
@@ -326,7 +336,7 @@ function FormRegistro({
                     ) : c.tipo === 'relacao_multi' ? (
                       <div className="flex flex-wrap gap-1.5" role="group" aria-label={c.rotulo}>
                         {(dadosRelacoes.data?.[c.colecao!] || []).map((r: Any) => {
-                          const rotuloR = r[c.rotuloRelacao ?? 'titulo'] ?? r.termo ?? r.id
+                          const rotuloR = String(rotuloDe(r, c.rotuloRelacao))
                           const ativos = (v as string[]) || []
                           const ativo = ativos.includes(r.id)
                           return (
@@ -419,21 +429,11 @@ function PaginaModulo({ config }: { config: ModuloConfig }) {
   const [aberto, setAberto] = useState(false)
   const [editando, setEditando] = useState<Any | null>(null)
 
-  // Sessão: a listRule exige @request.auth.id != '', e o PocketBase devolve
-  // lista VAZIA com status 200 quando a regra não casa. Sem isto, sessão
-  // vencida e coleção vazia têm exatamente a mesma cara na tela.
-  const authModel = pb.authStore.model as Any | null
-  const authValid = pb.authStore.isValid && !!authModel
-  const authEmail = (authModel?.email as string) || ''
-  const tokLabel = pb.authStore.token ? 'presente' : 'ausente'
-
   const lista = useQuery({
-    queryKey: ['modulo', config.colecao, authValid],
-    enabled: authValid,
-    // DIAGNÓSTICO (06/12): a lista aparecia vazia sem dar erro. Motivos
-    // possíveis: retry silencioso do React Query, 400 do PocketBase com
-    // `data` de validação, ou `expand` inválido. Aqui nada é engolido:
-    // o status HTTP e a mensagem crua vão para a tela e para o console.
+    queryKey: ['modulo', config.colecao],
+    // Nada é engolido: o status HTTP e a mensagem crua do PocketBase vão
+    // para a tela e para o console. Antes, falha de leitura e coleção vazia
+    // tinham exatamente a mesma aparência ("nenhum registro").
     queryFn: async () => {
       try {
         return (await pb.collection(config.colecao).getFullList({
@@ -547,23 +547,6 @@ function PaginaModulo({ config }: { config: ModuloConfig }) {
           </div>
         </CardHeader>
         <CardContent>
-          {!authValid && (
-            <div
-              role="status"
-              className="my-8 rounded-lg border border-amber-300 bg-amber-50 p-5 text-sm text-amber-900"
-            >
-              <p className="font-semibold">Sem sessão ativa neste navegador.</p>
-              <p className="mt-1">
-                O servidor devolve lista vazia com status 200 quando a requisição chega sem
-                autenticação — o mesmo sintoma de “nenhum registro”. Isto <strong>não</strong>{' '}
-                significa que os dados não existem.
-              </p>
-              <p className="mt-2 rounded bg-white/70 p-2 font-mono text-xs">
-                token={tokLabel} · email={authEmail || '—'}
-              </p>
-            </div>
-          )}
-
           {lista.isLoading ? (
             <p className="py-10 text-center text-sm text-muted-foreground">Carregando…</p>
           ) : lista.isError ? (
