@@ -1,28 +1,41 @@
-// valida_estrutura.pb.js — body_blocks não aceita texto solto
+// valida_estrutura.pb.js — body_blocks com o vocabulário FECHADO do Core
 //
-// O DEFEITO (medido em 06/12/2026): `assets.body_blocks` e
-// `variants.body_blocks` são campos JSON no banco, mas a tela oferecia um
-// textarea de texto livre. Testado por HTTP: gravar a string "texto solto"
-// era ACEITO — o PocketBase só verifica que o valor é JSON válido, não que
-// ele tem a forma de uma lista de blocos.
+// O contrato veio do Figaro Gossip (06/12/2026), que levantou do código de
+// produção do Core (`GossipArticleEditor`, `GossipArticle`) e de 168 blocos
+// em 16 artigos reais. É fonte primária — vale mais que qualquer suposição
+// minha.
 //
-// DUAS ARMADILHAS MEDIDAS (custaram 4 aplicações para achar; anotadas para
-// não repetir):
-//   1. No hook de REQUEST o campo JSON chega como **bytes UTF-8** (array de
-//      números), não como array de objetos. A sonda devolveu
-//      `[91,123,34,116,101,120,116,...]` para a lista
-//      `[{"text":"ok","type":"paragraph"}]`. Ler `Array.isArray()` sozinho
-//      diz `true` e a validação recusa tudo, inclusive o válido. Decodifique
-//      os bytes com `String.fromCharCode` e `JSON.parse` (com
-//      `decodeURIComponent(escape(...))` para acento).
-//   2. O JSVM executa cada callback em VM separado e o DEPLOY recusa função
-//      de nível superior ("top-level declaration is referenced inside a
-//      callback"). Toda a lógica fica dentro do callback, repetida.
+// ⚠ POR QUE ESTE HOOK É O PONTO MAIS IMPORTANTE DO FLUXO EDITORIAL:
+// tipo de bloco desconhecido NÃO dá erro no Core — **o bloco desaparece na
+// renderização** (`if type === "text" … return null`). Ou seja: um artigo com
+// bloco errado publica com pedaço faltando e ninguém vê até estar no ar. Por
+// isso a lista é fechada aqui, no banco.
 //
-// O QUE GARANTE: `body_blocks` é lista; cada item é objeto com `type` texto.
-// O QUE NÃO FAZ: não fecha o vocabulário de tipos (`paragraph`, `heading`,
-// `image`, `list`…). Quem define é o Figaro Gossip e o Core tem a palavra
-// final — inventar aqui criaria um formato que ninguém combinou.
+// OS 6 TIPOS (não existe `paragraph`, não existe `list`):
+//   text     → { type, content }        content é HTML sanitizado
+//   heading  → { type, level:2|3, content }  (≤160 chars, texto simples)
+//   image    → { type, url, alt, caption, credit, license, license_ref,
+//               photographer, ai_generated, ai_tool }
+//   quote    → { type, content, author }
+//   cta      → { type, cta_id }         só o id; a CTA vive no Core
+//   video    → { type, url, provider }  só YouTube e TikTok geram embed
+//
+// REGRAS DE NEGÓCIO (do documento dele, aplicadas aqui):
+//   · imagem com licença CC_* sem `photographer` → RECUSA (o crédito sai
+//     errado no site: o render usa photographer + license, `credit` sozinho
+//     não basta)
+//   · heading com mais de 160 caracteres → RECUSA (o Core trunca na tela)
+//   · `text` com markdown (`**`, `## `, `- ` no início da linha) → RECUSA,
+//     porque publica cru. Lista vai como <ul>/<li> dentro do HTML.
+//
+// ARMADILHAS DO POCKETBASE (medidas hoje, custaram 4 aplicações):
+//   1. No hook de REQUEST um campo JSON chega como **bytes UTF-8** (array de
+//      números), não como array de objetos. `Array.isArray` diz `true` e a
+//      validação recusa até o válido. Decodifique com String.fromCharCode +
+//      JSON.parse.
+//   2. O deploy RECUSA função de nível superior usada dentro de callback
+//      ("top-level declaration is referenced inside a callback"): o JSVM roda
+//      cada callback em VM próprio. Tudo inline, repetido. É feio e é o certo.
 
 onRecordCreateRequest(
   (e) => {
@@ -37,21 +50,18 @@ onRecordCreateRequest(
         try {
           valor = JSON.parse(bruto)
         } catch (err) {
-          throw new BadRequestError(
-            'body_blocks não é JSON válido. Use uma lista de blocos, ex.: ' +
-              '[{"type":"paragraph","text":"..."}]',
-          )
+          throw new BadRequestError('body_blocks não é JSON válido.')
         }
       }
     } else if (!vazio && Array.isArray(bruto)) {
-      let somenteNumeros = bruto.length > 0
+      let numeros = bruto.length > 0
       for (let i = 0; i < bruto.length; i++) {
         if (typeof bruto[i] !== 'number') {
-          somenteNumeros = false
+          numeros = false
           break
         }
       }
-      if (somenteNumeros) {
+      if (numeros) {
         let texto = ''
         for (let i = 0; i < bruto.length; i++) texto += String.fromCharCode(bruto[i])
         try {
@@ -70,19 +80,119 @@ onRecordCreateRequest(
       if (typeof valor === 'string') {
         throw new BadRequestError(
           'body_blocks precisa ser uma lista de blocos, não texto. ' +
-            'Ex.: [{"type":"paragraph","text":"..."}]',
+            'Texto vai como {"type":"text","content":"<p>…</p>"}.',
         )
       }
       if (!Array.isArray(valor)) {
         throw new BadRequestError('body_blocks precisa ser uma lista de blocos.')
       }
+
+      const TIPOS = ['text', 'heading', 'image', 'quote', 'cta', 'video']
+      const LICENCAS = ['CC_BY', 'CC_BY_SA', 'CC0', 'figaro_commercial', 'copyright']
+
       for (let i = 0; i < valor.length; i++) {
-        const item = valor[i]
-        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        const b = valor[i]
+        if (!b || typeof b !== 'object' || Array.isArray(b)) {
           throw new BadRequestError('body_blocks[' + i + '] precisa ser um objeto com `type`.')
         }
-        if (typeof item.type !== 'string' || item.type.trim() === '') {
+        if (typeof b.type !== 'string' || b.type === '') {
           throw new BadRequestError('body_blocks[' + i + '] está sem `type`.')
+        }
+        if (TIPOS.indexOf(b.type) < 0) {
+          throw new BadRequestError(
+            'body_blocks[' +
+              i +
+              ']: tipo "' +
+              b.type +
+              '" não existe no Core e NÃO ' +
+              'renderiza. Use um de: ' +
+              TIPOS.join(', ') +
+              '.',
+          )
+        }
+
+        if (b.type === 'text') {
+          if (typeof b.content !== 'string' || b.content === '') {
+            throw new BadRequestError('body_blocks[' + i + '] (text) precisa de `content`.')
+          }
+          if (
+            /(^|\n)\s*(#{1,6}\s|[-*+]\s|\d+\.\s)/.test(b.content) ||
+            b.content.indexOf('**') >= 0
+          ) {
+            throw new BadRequestError(
+              'body_blocks[' +
+                i +
+                '] (text) tem markdown, que publica cru. ' +
+                'Use HTML: <strong>, <em>, <ul><li>.',
+            )
+          }
+        }
+
+        if (b.type === 'heading') {
+          if (typeof b.content !== 'string' || b.content === '') {
+            throw new BadRequestError('body_blocks[' + i + '] (heading) precisa de `content`.')
+          }
+          if (b.content.length > 160) {
+            throw new BadRequestError(
+              'body_blocks[' +
+                i +
+                '] (heading) tem ' +
+                b.content.length +
+                ' caracteres; o Core limita a 160.',
+            )
+          }
+          if (b.level !== 2 && b.level !== 3) {
+            throw new BadRequestError('body_blocks[' + i + '] (heading): `level` só aceita 2 ou 3.')
+          }
+        }
+
+        if (b.type === 'image') {
+          if (typeof b.url !== 'string' || b.url === '') {
+            throw new BadRequestError('body_blocks[' + i + '] (image) precisa de `url`.')
+          }
+          if (b.license && LICENCAS.indexOf(b.license) < 0) {
+            throw new BadRequestError(
+              'body_blocks[' +
+                i +
+                '] (image): licença "' +
+                b.license +
+                '" não existe. ' +
+                'Use: ' +
+                LICENCAS.join(', ') +
+                '.',
+            )
+          }
+          const cc = b.license === 'CC_BY' || b.license === 'CC_BY_SA' || b.license === 'CC0'
+          if (cc && (!b.photographer || String(b.photographer).trim() === '')) {
+            throw new BadRequestError(
+              'body_blocks[' +
+                i +
+                '] (image): licença ' +
+                b.license +
+                ' exige `photographer`. ' +
+                'Só `credit` não basta — o crédito do Core usa photographer + license.',
+            )
+          }
+        }
+
+        if (b.type === 'quote') {
+          if (typeof b.content !== 'string' || b.content === '') {
+            throw new BadRequestError('body_blocks[' + i + '] (quote) precisa de `content`.')
+          }
+        }
+
+        if (b.type === 'cta') {
+          if (typeof b.cta_id !== 'string' || b.cta_id === '') {
+            throw new BadRequestError(
+              'body_blocks[' + i + '] (cta) precisa de `cta_id` — a CTA vive no Core.',
+            )
+          }
+        }
+
+        if (b.type === 'video') {
+          if (typeof b.url !== 'string' || b.url === '') {
+            throw new BadRequestError('body_blocks[' + i + '] (video) precisa de `url`.')
+          }
         }
       }
     }
@@ -106,21 +216,18 @@ onRecordUpdateRequest(
         try {
           valor = JSON.parse(bruto)
         } catch (err) {
-          throw new BadRequestError(
-            'body_blocks não é JSON válido. Use uma lista de blocos, ex.: ' +
-              '[{"type":"paragraph","text":"..."}]',
-          )
+          throw new BadRequestError('body_blocks não é JSON válido.')
         }
       }
     } else if (!vazio && Array.isArray(bruto)) {
-      let somenteNumeros = bruto.length > 0
+      let numeros = bruto.length > 0
       for (let i = 0; i < bruto.length; i++) {
         if (typeof bruto[i] !== 'number') {
-          somenteNumeros = false
+          numeros = false
           break
         }
       }
-      if (somenteNumeros) {
+      if (numeros) {
         let texto = ''
         for (let i = 0; i < bruto.length; i++) texto += String.fromCharCode(bruto[i])
         try {
@@ -139,19 +246,119 @@ onRecordUpdateRequest(
       if (typeof valor === 'string') {
         throw new BadRequestError(
           'body_blocks precisa ser uma lista de blocos, não texto. ' +
-            'Ex.: [{"type":"paragraph","text":"..."}]',
+            'Texto vai como {"type":"text","content":"<p>…</p>"}.',
         )
       }
       if (!Array.isArray(valor)) {
         throw new BadRequestError('body_blocks precisa ser uma lista de blocos.')
       }
+
+      const TIPOS = ['text', 'heading', 'image', 'quote', 'cta', 'video']
+      const LICENCAS = ['CC_BY', 'CC_BY_SA', 'CC0', 'figaro_commercial', 'copyright']
+
       for (let i = 0; i < valor.length; i++) {
-        const item = valor[i]
-        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        const b = valor[i]
+        if (!b || typeof b !== 'object' || Array.isArray(b)) {
           throw new BadRequestError('body_blocks[' + i + '] precisa ser um objeto com `type`.')
         }
-        if (typeof item.type !== 'string' || item.type.trim() === '') {
+        if (typeof b.type !== 'string' || b.type === '') {
           throw new BadRequestError('body_blocks[' + i + '] está sem `type`.')
+        }
+        if (TIPOS.indexOf(b.type) < 0) {
+          throw new BadRequestError(
+            'body_blocks[' +
+              i +
+              ']: tipo "' +
+              b.type +
+              '" não existe no Core e NÃO ' +
+              'renderiza. Use um de: ' +
+              TIPOS.join(', ') +
+              '.',
+          )
+        }
+
+        if (b.type === 'text') {
+          if (typeof b.content !== 'string' || b.content === '') {
+            throw new BadRequestError('body_blocks[' + i + '] (text) precisa de `content`.')
+          }
+          if (
+            /(^|\n)\s*(#{1,6}\s|[-*+]\s|\d+\.\s)/.test(b.content) ||
+            b.content.indexOf('**') >= 0
+          ) {
+            throw new BadRequestError(
+              'body_blocks[' +
+                i +
+                '] (text) tem markdown, que publica cru. ' +
+                'Use HTML: <strong>, <em>, <ul><li>.',
+            )
+          }
+        }
+
+        if (b.type === 'heading') {
+          if (typeof b.content !== 'string' || b.content === '') {
+            throw new BadRequestError('body_blocks[' + i + '] (heading) precisa de `content`.')
+          }
+          if (b.content.length > 160) {
+            throw new BadRequestError(
+              'body_blocks[' +
+                i +
+                '] (heading) tem ' +
+                b.content.length +
+                ' caracteres; o Core limita a 160.',
+            )
+          }
+          if (b.level !== 2 && b.level !== 3) {
+            throw new BadRequestError('body_blocks[' + i + '] (heading): `level` só aceita 2 ou 3.')
+          }
+        }
+
+        if (b.type === 'image') {
+          if (typeof b.url !== 'string' || b.url === '') {
+            throw new BadRequestError('body_blocks[' + i + '] (image) precisa de `url`.')
+          }
+          if (b.license && LICENCAS.indexOf(b.license) < 0) {
+            throw new BadRequestError(
+              'body_blocks[' +
+                i +
+                '] (image): licença "' +
+                b.license +
+                '" não existe. ' +
+                'Use: ' +
+                LICENCAS.join(', ') +
+                '.',
+            )
+          }
+          const cc = b.license === 'CC_BY' || b.license === 'CC_BY_SA' || b.license === 'CC0'
+          if (cc && (!b.photographer || String(b.photographer).trim() === '')) {
+            throw new BadRequestError(
+              'body_blocks[' +
+                i +
+                '] (image): licença ' +
+                b.license +
+                ' exige `photographer`. ' +
+                'Só `credit` não basta — o crédito do Core usa photographer + license.',
+            )
+          }
+        }
+
+        if (b.type === 'quote') {
+          if (typeof b.content !== 'string' || b.content === '') {
+            throw new BadRequestError('body_blocks[' + i + '] (quote) precisa de `content`.')
+          }
+        }
+
+        if (b.type === 'cta') {
+          if (typeof b.cta_id !== 'string' || b.cta_id === '') {
+            throw new BadRequestError(
+              'body_blocks[' + i + '] (cta) precisa de `cta_id` — a CTA vive no Core.',
+            )
+          }
+        }
+
+        if (b.type === 'video') {
+          if (typeof b.url !== 'string' || b.url === '') {
+            throw new BadRequestError('body_blocks[' + i + '] (video) precisa de `url`.')
+          }
         }
       }
     }
