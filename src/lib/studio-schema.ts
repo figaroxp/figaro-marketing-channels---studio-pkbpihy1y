@@ -7,8 +7,15 @@
 // salvar, o PATCH era recusado com validation_invalid_value. Todo select
 // abaixo foi conferido campo a campo contra o banco.
 //
-// Identificadores (coleção, campo) em INGLÊS; valores de select em pt-BR,
-// porque são rótulo de interface — regra do Daniel.
+// 06/12/2026 — IDIOMA. Regra do Daniel, aplicada aqui e no banco:
+//   backend em INGLÊS (nome de coleção, campo e valor de enum);
+//   frontend em PORTUGUÊS (tudo o que a pessoa lê).
+// Por isso `pillar` guarda 'opportunities' e a tela mostra
+// "D — Oportunidades selecionadas" (mapa em AEC_ROTULOS).
+//
+// A classificação de ASSUNTO é a taxonomia (`categories`, 4 níveis), a mesma
+// do Core, e vale para todos os canais. O Pilar AEC é o PAPEL no funil.
+// São eixos ortogonais e nenhum dos dois é "pilar de canal".
 export type CampoTipo =
   | 'text'
   | 'textarea'
@@ -33,6 +40,11 @@ export interface Campo {
   larga?: boolean
   rotuloRelacao?: string
   sistema?: boolean
+  /**
+   * Tradução do VALOR gravado para o que a pessoa lê.
+   * O banco guarda o identificador; a tela mostra o rótulo.
+   */
+  opcoesRotulo?: Record<string, string>
 }
 
 export interface ModuloConfig {
@@ -49,6 +61,22 @@ export interface ModuloConfig {
 }
 
 const PILARES = ['LIVE', 'NIGHTLIFE', 'TOURISM', 'TRAVEL', 'GASTRONOMY', 'BOTTEGA 15']
+
+// Pilar AEC = o PAPEL da peça no funil (método Atrair/Engajar/Converter).
+// São 5 e são FIXOS — é enum, não texto livre. Não confundir com a
+// taxonomia acima (PILARES, que apesar do nome guarda valores de categoria).
+const AEC_VALORES = ['inspiration', 'culture', 'concierge', 'opportunities', 'inside']
+
+// O banco guarda o identificador em inglês; a tela mostra o pilar em
+// português. Sem este mapa, o Select abriria vazio (o valor gravado não
+// estaria na lista) e o PATCH seria recusado.
+const AEC_ROTULOS: Record<string, string> = {
+  inspiration: 'A — Inspiração',
+  culture: 'B — Cultura e entretenimento',
+  concierge: 'C — Concierge explica',
+  opportunities: 'D — Oportunidades selecionadas',
+  inside: 'E — Figaro XP por dentro',
+}
 const LENTES = ['passado', 'presente', 'futuro']
 const PLATAFORMAS = [
   'WhatsApp',
@@ -147,14 +175,14 @@ export const MODULOS: Record<string, ModuloConfig> = {
       {
         nome: 'pillar',
         rotulo: 'Pilar AEC',
-        tipo: 'text',
-        placeholder: 'D — Oportunidades selecionadas',
-        larga: true,
+        tipo: 'select',
+        opcoes: AEC_VALORES,
+        opcoesRotulo: AEC_ROTULOS,
       },
       { nome: 'audience', rotulo: 'Público', tipo: 'text', larga: true },
       {
         nome: 'categories',
-        rotulo: 'Macro → Segmento (taxonomia)',
+        rotulo: 'Categoria',
         tipo: 'categorias_multi',
       },
       {
@@ -204,10 +232,10 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { nome: 'body', rotulo: 'Texto', tipo: 'textarea', larga: true },
       {
         nome: 'pillar',
-        rotulo: 'Pilar',
-        tipo: 'text',
-        placeholder: 'D — Oportunidades selecionadas',
-        larga: true,
+        rotulo: 'Pilar AEC',
+        tipo: 'select',
+        opcoes: AEC_VALORES,
+        opcoesRotulo: AEC_ROTULOS,
       },
       {
         nome: 'aec_goal',
@@ -770,7 +798,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { nome: 'decision', rotulo: 'Decisão', tipo: 'textarea', obrigatorio: true, larga: true },
       { nome: 'rationale', rotulo: 'Motivo', tipo: 'textarea', larga: true },
       { nome: 'alternatives', rotulo: 'Alternativas descartadas', tipo: 'textarea', larga: true },
-      { nome: 'categories', rotulo: 'Categorias', tipo: 'categorias_multi' },
+      { nome: 'categories', rotulo: 'Categorias (taxonomia)', tipo: 'categorias_multi' },
       {
         nome: 'status',
         rotulo: 'Status',
