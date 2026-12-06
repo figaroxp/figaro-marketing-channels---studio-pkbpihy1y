@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { CheckCircle2, Pencil, Plus, Search, XCircle } from 'lucide-react'
@@ -89,99 +90,83 @@ function ValorCelula({
         variant="outline"
         className="whitespace-nowrap border-amber-300 bg-amber-50 text-amber-800"
       >
-        Pendente de sync
+        Pendente
       </Badge>
     ) : (
-      <Badge
-        variant="outline"
-        className="whitespace-nowrap border-green-200 bg-green-50 text-green-700"
-      >
-        Sincronizado
-      </Badge>
+      <span className="text-neutral-400">—</span>
     )
   }
 
-  if (bruto === undefined || bruto === null || bruto === '') return <span>—</span>
+  if (bruto === undefined || bruto === null || bruto === '') {
+    return <span className="text-neutral-400">—</span>
+  }
 
-  if (campo?.tipo === 'categorias_multi') {
-    const ids: string[] = bruto || []
-    // A coleção é `categories` e o rótulo é `label_pt` (o antigo
-    // `categorias`/`rotulo_pt` sumiu na migração 0018 e o badge saía branco).
-    const nos = ((registro.expand?.categories as Any[] | undefined) || []).filter((c) =>
-      ids.includes(c.id),
-    )
-    if (!nos.length) return <span>—</span>
-    return (
-      <div className="flex max-w-[280px] flex-wrap gap-1">
-        {nos.map((c) => (
-          <Badge
-            key={c.id}
-            variant="outline"
-            className="whitespace-nowrap border-neutral-200 bg-neutral-50 font-normal text-neutral-700"
-          >
-            {c.label_pt}
-          </Badge>
-        ))}
-      </div>
-    )
-  }
-  if (campo?.tipo === 'bool') {
-    return bruto ? (
-      <span className="inline-flex items-center gap-1 text-green-700">
-        <CheckCircle2 className="h-4 w-4" aria-hidden /> Sim
-      </span>
-    ) : (
-      <span className="inline-flex items-center gap-1 text-neutral-400">
-        <XCircle className="h-4 w-4" aria-hidden /> Não
-      </span>
-    )
-  }
   if (campo?.tipo === 'data') return <span className="whitespace-nowrap">{fmtData(bruto)}</span>
-  if (campo?.tipo === 'url') return <span className="truncate">{fmtUrl(bruto)}</span>
-  if (campo?.tipo === 'numero') return <span className="tabular-nums">{bruto}</span>
-  if (campo?.tipo === 'multi') return <span>{(bruto as string[]).join(', ')}</span>
+  if (campo?.tipo === 'url')
+    return (
+      <span className="whitespace-nowrap text-neutral-600" title={String(bruto)}>
+        {fmtUrl(String(bruto))}
+      </span>
+    )
+  if (campo?.tipo === 'bool')
+    return bruto ? (
+      <Badge variant="outline" className="border-green-300 bg-green-50 text-green-800">
+        Sim
+      </Badge>
+    ) : (
+      <span className="text-neutral-400">Não</span>
+    )
+
+  if (campo?.tipo === 'select') {
+    // o banco guarda o identificador; a tela mostra o rótulo em português
+    return <span>{campo.opcoesRotulo?.[String(bruto)] ?? String(bruto)}</span>
+  }
+
   if (campo?.tipo === 'relacao') {
     const expandido = registro.expand?.[col]
     return (
-      <span className="block max-w-[180px] truncate">
+      <span className="whitespace-nowrap">
         {expandido ? String(rotuloDe(expandido, campo.rotuloRelacao)) : String(bruto)}
       </span>
     )
   }
-  if (campo?.tipo === 'select') {
-    // O banco guarda o identificador (inglês); a tela mostra o rótulo (pt-BR).
-    const visivel = campo.opcoesRotulo?.[String(bruto)] ?? bruto
-    return (
-      <Badge variant="outline" className="whitespace-nowrap border-red-200 bg-red-50 text-red-700">
-        {visivel}
-      </Badge>
-    )
+
+  if (campo?.tipo === 'relacao_multi' || campo?.tipo === 'categorias_multi') {
+    const ids = Array.isArray(bruto) ? bruto : [bruto]
+    const expandido = registro.expand?.[col]
+    const lista = Array.isArray(expandido) ? expandido : expandido ? [expandido] : []
+    if (lista.length) {
+      const rotulos = lista.map((r: Any) =>
+        campo.tipo === 'categorias_multi'
+          ? String(r.label_pt ?? r.slug ?? r.id)
+          : String(rotuloDe(r, campo.rotuloRelacao)),
+      )
+      return (
+        <span className="whitespace-nowrap" title={rotulos.join(', ')}>
+          {rotulos.slice(0, 2).join(', ')}
+          {rotulos.length > 2 && ` +${rotulos.length - 2}`}
+        </span>
+      )
+    }
+    return <span className="whitespace-nowrap">{ids.length} vínculo(s)</span>
   }
-  // Canal (ou qualquer campo de relação cujo rótulo carrega plataforma).
-  if (col === 'target_channels') {
-    const ids: string[] = bruto || []
-    const canais = ((registro.expand?.target_channels as Any[] | undefined) || []).filter((c) =>
-      ids.includes(c.id),
-    )
-    if (!canais.length) return <span>—</span>
-    return (
-      <div className="flex max-w-[280px] flex-wrap gap-1">
-        {canais.map((c) => (
-          <Badge
-            key={c.id}
-            variant="outline"
-            className="whitespace-nowrap border-neutral-200 bg-neutral-50 font-normal text-neutral-700"
-          >
-            {String(c.code) + ' · ' + String(c.platform)}
-          </Badge>
-        ))}
-      </div>
-    )
+
+  if (campo?.tipo === 'multi') {
+    const v = Array.isArray(bruto) ? bruto : [bruto]
+    return <span className="whitespace-nowrap">{v.join(', ')}</span>
   }
-  return <span className="block max-w-[260px] truncate">{String(bruto)}</span>
+
+  if (campo?.tipo === 'numero') return <span className="tabular-nums">{String(bruto)}</span>
+
+  const texto = String(bruto)
+  return (
+    <span className="block max-w-[280px] truncate" title={texto}>
+      {texto}
+    </span>
+  )
 }
 
-/** Formulário de criar/editar a partir da configuração declarativa. */
+/** Modal de criação/edição de um registro de qualquer módulo. */
 function FormRegistro({
   config,
   registro,
@@ -266,195 +251,210 @@ function FormRegistro({
     onError: (e) => setErro(getErrorMessage(e)),
   })
 
-  const onSubmit = (e: FormEvent) => {
+  useEffect(() => {
+    setErro('')
+  }, [registro])
+
+  const set = (nome: string, valor: unknown) => setValores((v) => ({ ...v, [nome]: valor }))
+
+  const enviar = (e: FormEvent) => {
     e.preventDefault()
+    setErro('')
     salvar.mutate()
   }
 
   const inputId = (nome: string) => `campo-${config.colecao}-${nome}`
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4" noValidate>
-      {erro && (
-        <p
-          role="alert"
-          className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
-        >
-          {erro}
-        </p>
-      )}
-      <div className="grid gap-4 sm:grid-cols-2">
-        {config.campos
-          .filter((c) => !c.sistema)
-          .map((c) => {
+    <Dialog open onOpenChange={(v) => !v && onFechar()}>
+      <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>
+            {editando ? 'Editar' : 'Novo'} — {config.titulo}
+          </DialogTitle>
+          <DialogDescription>{config.subtitulo}</DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={enviar} className="space-y-4">
+          {config.campos.map((c) => {
             const id = inputId(c.nome)
             const v = valores[c.nome]
-            const set = (novo: unknown) => setValores((a: Any) => ({ ...a, [c.nome]: novo }))
-            const larga = c.larga || c.tipo === 'textarea'
             return (
-              <div key={c.nome} className={larga ? 'sm:col-span-2' : ''}>
+              <div key={c.nome} className={c.larga ? '' : 'grid gap-1.5'}>
+                <Label htmlFor={id} className="mb-1.5 block">
+                  {c.rotulo}
+                  {c.obrigatorio && <span className="ml-1 text-red-600">*</span>}
+                </Label>
+
                 {c.tipo === 'bool' ? (
-                  <div className="flex items-center justify-between rounded-lg border px-3 py-2.5">
-                    <Label htmlFor={id} className="font-normal">
-                      {c.rotulo}
-                    </Label>
-                    <Switch id={id} checked={!!v} onCheckedChange={set} />
+                  <div className="flex items-center gap-2">
+                    <Switch
+                      id={id}
+                      checked={!!v}
+                      onCheckedChange={(checado) => set(c.nome, checado)}
+                    />
+                    <span className="text-sm text-neutral-600">{v ? 'Sim' : 'Não'}</span>
+                  </div>
+                ) : c.tipo === 'textarea' ? (
+                  <Textarea
+                    id={id}
+                    value={(v as string) || ''}
+                    onChange={(e) => set(c.nome, e.target.value)}
+                    rows={4}
+                    placeholder={c.placeholder}
+                  />
+                ) : c.tipo === 'select' ? (
+                  <Select value={(v as string) || ''} onValueChange={(valor) => set(c.nome, valor)}>
+                    <SelectTrigger id={id} className="w-full">
+                      {/* O valor gravado é o identificador (em inglês, no caso
+                          do Pilar AEC). Sem este mapa o Select abriria vazio. */}
+                      <SelectValue placeholder="Selecione">
+                        {c.opcoesRotulo?.[String(v)] ?? (v as string) ?? undefined}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(c.opcoes || []).map((op) => (
+                        <SelectItem key={op} value={op}>
+                          {c.opcoesRotulo?.[op] ?? op}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : c.tipo === 'multi' ? (
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label={c.rotulo}>
+                    {(c.opcoes || []).map((op) => {
+                      const ativo = ((v as string[]) || []).includes(op)
+                      return (
+                        <button
+                          type="button"
+                          key={op}
+                          aria-pressed={ativo}
+                          onClick={() =>
+                            set(
+                              c.nome,
+                              ativo
+                                ? ((v as string[]) || []).filter((x) => x !== op)
+                                : [...((v as string[]) || []), op],
+                            )
+                          }
+                          className={
+                            ativo
+                              ? 'rounded-full border border-red-600 bg-red-600 px-3 py-1 text-xs font-medium text-white'
+                              : 'rounded-full border border-neutral-300 px-3 py-1 text-xs font-medium text-neutral-700 hover:border-red-300'
+                          }
+                        >
+                          {op}
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : c.tipo === 'categorias_multi' ? (
+                  <CategoriasSelect value={(v as string[]) || []} onChange={set} />
+                ) : c.tipo === 'relacao' ? (
+                  <Select value={(v as string) || undefined} onValueChange={set}>
+                    <SelectTrigger id={id} className="w-full">
+                      <SelectValue placeholder="Selecione" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {dadosRelacoes.isLoading ? (
+                        <div className="px-3 py-2 text-sm text-muted-foreground">
+                          Carregando opções…
+                        </div>
+                      ) : !(dadosRelacoes.data?.[c.colecao!] || []).length ? (
+                        <div className="px-3 py-2 text-sm text-muted-foreground">
+                          {c.bloquearInativos
+                            ? 'Nenhuma opção ativa em "' +
+                              c.colecao +
+                              '". Registro esgotado ou expirado fica inativo e não recebe conteúdo.'
+                            : 'Nenhum registro em "' +
+                              c.colecao +
+                              '" ainda — cadastre um antes de preencher este campo.'}
+                        </div>
+                      ) : (
+                        (dadosRelacoes.data?.[c.colecao!] || []).map((r: Any) => (
+                          <SelectItem key={r.id} value={r.id}>
+                            {String(rotuloDe(r, c.rotuloRelacao))}
+                          </SelectItem>
+                        ))
+                      )}
+                    </SelectContent>
+                  </Select>
+                ) : c.tipo === 'relacao_multi' ? (
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label={c.rotulo}>
+                    {(dadosRelacoes.data?.[c.colecao!] || []).map((r: Any) => {
+                      const rotuloR = String(rotuloDe(r, c.rotuloRelacao))
+                      const ativos = (v as string[]) || []
+                      const ativo = ativos.includes(r.id)
+                      return (
+                        <button
+                          type="button"
+                          key={r.id}
+                          aria-pressed={ativo}
+                          onClick={() =>
+                            set(ativo ? ativos.filter((x) => x !== r.id) : [...ativos, r.id])
+                          }
+                          className={
+                            ativo
+                              ? 'rounded-full border border-red-600 bg-red-600 px-3 py-1 text-xs font-medium text-white'
+                              : 'rounded-full border border-neutral-300 px-3 py-1 text-xs font-medium text-neutral-700 hover:border-red-300'
+                          }
+                        >
+                          {rotuloR}
+                        </button>
+                      )
+                    })}
                   </div>
                 ) : (
-                  <>
-                    <Label htmlFor={id} className="mb-1.5 block">
-                      {c.rotulo}
-                      {c.obrigatorio && (
-                        <span className="ml-0.5 text-red-600" aria-hidden>
-                          *
-                        </span>
-                      )}
-                    </Label>
-                    {c.tipo === 'select' ? (
-                      <Select value={(v as string) || undefined} onValueChange={set}>
-                        <SelectTrigger id={id} className="w-full">
-                          {/* A tela mostra o rótulo em português do valor
-                              gravado em inglês. */}
-                          <SelectValue placeholder="Selecione">
-                            {c.opcoesRotulo?.[String(v)] ?? (v as string) ?? undefined}
-                          </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                          {(c.opcoes || []).map((op) => (
-                            <SelectItem key={op} value={op}>
-                              {c.opcoesRotulo?.[op] ?? op}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    ) : c.tipo === 'multi' ? (
-                      <div className="flex flex-wrap gap-1.5" role="group" aria-label={c.rotulo}>
-                        {(c.opcoes || []).map((op) => {
-                          const ativo = ((v as string[]) || []).includes(op)
-                          return (
-                            <button
-                              type="button"
-                              key={op}
-                              aria-pressed={ativo}
-                              onClick={() =>
-                                set(
-                                  ativo
-                                    ? (v as string[]).filter((x) => x !== op)
-                                    : [...((v as string[]) || []), op],
-                                )
-                              }
-                              className={
-                                'rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 ' +
-                                (ativo
-                                  ? 'border-red-600 bg-red-600 text-white'
-                                  : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50')
-                              }
-                            >
-                              {op}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    ) : c.tipo === 'categorias_multi' ? (
-                      <CategoriasSelect value={(v as string[]) || []} onChange={set} />
-                    ) : c.tipo === 'relacao' ? (
-                      <Select value={(v as string) || undefined} onValueChange={set}>
-                        <SelectTrigger id={id} className="w-full">
-                          <SelectValue placeholder="Selecione" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {dadosRelacoes.isLoading ? (
-                            <div className="px-3 py-2 text-sm text-muted-foreground">
-                              Carregando opções…
-                            </div>
-                          ) : !(dadosRelacoes.data?.[c.colecao!] || []).length ? (
-                            <div className="px-3 py-2 text-sm text-muted-foreground">
-                              {c.bloquearInativos
-                                ? 'Nenhuma opção ativa em "' +
-                                  c.colecao +
-                                  '". Registro esgotado ou expirado fica inativo e não recebe conteúdo.'
-                                : 'Nenhum registro em "' +
-                                  c.colecao +
-                                  '" ainda — cadastre um antes de preencher este campo.'}
-                            </div>
-                          ) : (
-                            (dadosRelacoes.data?.[c.colecao!] || []).map((r: Any) => (
-                              <SelectItem key={r.id} value={r.id}>
-                                {String(rotuloDe(r, c.rotuloRelacao))}
-                              </SelectItem>
-                            ))
-                          )}
-                        </SelectContent>
-                      </Select>
-                    ) : c.tipo === 'relacao_multi' ? (
-                      <div className="flex flex-wrap gap-1.5" role="group" aria-label={c.rotulo}>
-                        {(dadosRelacoes.data?.[c.colecao!] || []).map((r: Any) => {
-                          const rotuloR = String(rotuloDe(r, c.rotuloRelacao))
-                          const ativos = (v as string[]) || []
-                          const ativo = ativos.includes(r.id)
-                          return (
-                            <button
-                              type="button"
-                              key={r.id}
-                              aria-pressed={ativo}
-                              onClick={() =>
-                                set(ativo ? ativos.filter((x) => x !== r.id) : [...ativos, r.id])
-                              }
-                              className={
-                                'rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 ' +
-                                (ativo
-                                  ? 'border-red-600 bg-red-600 text-white'
-                                  : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50')
-                              }
-                            >
-                              {rotuloR}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    ) : c.tipo === 'textarea' ? (
-                      <Textarea
-                        id={id}
-                        value={(v as string) || ''}
-                        onChange={(e) => set(e.target.value)}
-                        rows={3}
-                      />
-                    ) : (
-                      <Input
-                        id={id}
-                        type={
-                          c.tipo === 'numero'
-                            ? 'number'
-                            : c.tipo === 'data'
-                              ? 'date'
-                              : c.tipo === 'url'
-                                ? 'url'
-                                : 'text'
-                        }
-                        value={(v as string) ?? ''}
-                        onChange={(e) => set(e.target.value)}
-                        placeholder={c.placeholder}
-                      />
-                    )}
-                  </>
+                  <Input
+                    id={id}
+                    type={
+                      c.tipo === 'numero'
+                        ? 'number'
+                        : c.tipo === 'data'
+                          ? 'date'
+                          : c.tipo === 'url'
+                            ? 'url'
+                            : 'text'
+                    }
+                    value={
+                      c.tipo === 'data' && typeof v === 'string'
+                        ? v.slice(0, 10)
+                        : (v as string) || ''
+                    }
+                    onChange={(e) => set(c.nome, e.target.value)}
+                    placeholder={c.placeholder}
+                  />
                 )}
               </div>
             )
           })}
-      </div>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onFechar}>
-          Cancelar
-        </Button>
-        <Button
-          type="submit"
-          disabled={salvar.isPending}
-          className="bg-red-600 text-white hover:bg-red-700"
-        >
-          {salvar.isPending ? 'Salvando…' : 'Salvar'}
-        </Button>
-      </DialogFooter>
-    </form>
+
+          {erro && (
+            <div
+              role="alert"
+              className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800"
+            >
+              {erro}
+            </div>
+          )}
+
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="ghost" onClick={onFechar}>
+              <XCircle className="mr-1.5 h-4 w-4" aria-hidden />
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              disabled={salvar.isPending}
+              className="bg-red-600 text-white hover:bg-red-700"
+            >
+              <CheckCircle2 className="mr-1.5 h-4 w-4" aria-hidden />
+              {salvar.isPending ? 'Salvando…' : editando ? 'Salvar alterações' : 'Criar'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -482,6 +482,16 @@ function PaginaModulo({ config }: { config: ModuloConfig }) {
   const [aberto, setAberto] = useState(false)
   const [editando, setEditando] = useState<Any | null>(null)
 
+  // Abrir direto num registro: `?registro=<id>`.
+  //
+  // É o que faz o card do Dashboard levar a pessoa EXATAMENTE no item, em vez
+  // de na lista: com a lista longa, "abrir a tela" custa procurar — e o
+  // pedido foi não perder o timing do que precisa ser feito.
+  const [parametros, setParametros] = useSearchParams()
+  const idParaAbrir = parametros.get('registro')
+  // O efeito que consome `idParaAbrir` fica DEPOIS de `lista`, porque usa
+  // `lista.data`: aqui em cima ele estaria em TDZ e quebraria a tela.
+
   const lista = useQuery({
     queryKey: ['modulo', config.colecao],
     // Nada é engolido: o status HTTP e a mensagem crua do PocketBase vão
@@ -504,6 +514,22 @@ function PaginaModulo({ config }: { config: ModuloConfig }) {
     },
     retry: false,
   })
+
+  // Consome `?registro=` uma vez e limpa o parâmetro, para que fechar o modal
+  // não o reabra. Só roda quando os dados já chegaram.
+  useEffect(() => {
+    if (!idParaAbrir) return
+    if (!lista.data) return
+    const alvo = lista.data.find((r) => r.id === idParaAbrir)
+    if (alvo) {
+      setEditando(alvo)
+      setAberto(true)
+    }
+    const proximos = new URLSearchParams(parametros)
+    proximos.delete('registro')
+    setParametros(proximos, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idParaAbrir, lista.data])
 
   const registros = useMemo(() => {
     let rs = lista.data || []
@@ -531,59 +557,70 @@ function PaginaModulo({ config }: { config: ModuloConfig }) {
     return mapa
   }, [config])
 
-  // Rótulo em português para o valor em inglês gravado no banco.
-  const rotulosFiltro = useMemo(() => {
-    const mapa: Record<string, Record<string, string>> = {}
-    for (const f of config.filtros) {
-      mapa[f] = config.campos.find((c) => c.nome === f)?.opcoesRotulo || {}
-    }
-    return mapa
-  }, [config])
+  const rotuloColuna = (col: string) => {
+    const campo = config.campos.find((c) => c.nome === col)
+    return campo?.rotulo || col
+  }
 
-  const rotuloColuna = (col: string) =>
-    config.campos.find((c) => c.nome === col)?.rotulo ?? col.replace(/_/g, ' ')
-
-  const temFiltrosAtivos = Object.values(filtros).some(Boolean) || busca.trim() !== ''
+  const temFiltrosAtivos = busca.trim() !== '' || Object.values(filtros).some(Boolean)
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8 lg:px-8">
-      <header className="mb-6">
-        <h1 className="text-3xl font-bold tracking-tight">{config.titulo}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{config.subtitulo}</p>
+      <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">{config.titulo}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{config.subtitulo}</p>
+        </div>
+        <Badge variant="outline" className="border-neutral-300 text-neutral-600">
+          {lista.data?.length ?? 0} registro(s)
+        </Badge>
       </header>
 
       <Card className="border-neutral-200 shadow-sm">
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[200px] flex-1">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-neutral-400" aria-hidden />
+            <div className="relative min-w-[220px] flex-1">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400"
+                aria-hidden
+              />
               <Input
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
-                placeholder={`Buscar em ${config.titulo.toLowerCase()}…`}
-                className="pl-8"
-                aria-label={`Buscar em ${config.titulo}`}
+                placeholder="Buscar…"
+                className="pl-9"
+                aria-label="Buscar registros"
               />
             </div>
-            {config.filtros.map((f) => (
-              <Select
-                key={f}
-                value={filtros[f] || 'todos'}
-                onValueChange={(v) => setFiltros((p) => ({ ...p, [f]: v === 'todos' ? '' : v }))}
-              >
-                <SelectTrigger className="w-[150px]" aria-label={`Filtrar por ${rotuloColuna(f)}`}>
-                  <SelectValue placeholder={rotuloColuna(f)} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="todos">Todos</SelectItem>
-                  {(opcoesFiltro[f] || []).map((op) => (
-                    <SelectItem key={op} value={op}>
-                      {rotulosFiltro[f]?.[op] ?? op}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ))}
+
+            {config.filtros.map((f) => {
+              const campo = config.campos.find((c) => c.nome === f)
+              return (
+                <Select
+                  key={f}
+                  value={filtros[f] || 'todos'}
+                  onValueChange={(valor) =>
+                    setFiltros((atual) => ({ ...atual, [f]: valor === 'todos' ? '' : valor }))
+                  }
+                >
+                  <SelectTrigger
+                    className="w-[170px]"
+                    aria-label={`Filtrar por ${rotuloColuna(f)}`}
+                  >
+                    <SelectValue placeholder={rotuloColuna(f)} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todos">Todos — {rotuloColuna(f)}</SelectItem>
+                    {(opcoesFiltro[f] || []).map((op) => (
+                      <SelectItem key={op} value={op}>
+                        {campo?.opcoesRotulo?.[op] ?? op}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )
+            })}
+
             {temFiltrosAtivos && (
               <Button
                 variant="ghost"
@@ -683,46 +720,23 @@ function PaginaModulo({ config }: { config: ModuloConfig }) {
         </CardContent>
       </Card>
 
-      <Dialog
-        open={aberto}
-        onOpenChange={(o) => {
-          setAberto(o)
-          if (!o) setEditando(null)
-        }}
-      >
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>
-              {editando
-                ? `Editar ${config.titulo.toLowerCase()}`
-                : `Novo registro — ${config.titulo}`}
-            </DialogTitle>
-            <DialogDescription>
-              {editando
-                ? 'Altere os campos e salve para atualizar o registro.'
-                : 'Preencha os campos para criar o registro.'}
-            </DialogDescription>
-          </DialogHeader>
-          <FormRegistro
-            key={editando?.id ?? 'novo'}
-            config={config}
-            registro={editando}
-            onFechar={() => {
-              setAberto(false)
-              setEditando(null)
-            }}
-          />
-        </DialogContent>
-      </Dialog>
+      {aberto && (
+        <FormRegistro
+          key={editando?.id ?? 'novo'}
+          config={config}
+          registro={editando}
+          onFechar={() => {
+            setAberto(false)
+            setEditando(null)
+          }}
+        />
+      )}
     </div>
   )
 }
 
-/** Ponto de entrada: valida a chave contra MODULOS antes de montar os hooks. */
 export default function ModuloPage({ chave }: { chave: string }) {
   const config = MODULOS[chave]
   if (!config) return <ConfigFaltando chave={chave} />
   return <PaginaModulo config={config} />
 }
-
-export { fmtData, fmtUrl }
