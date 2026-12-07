@@ -1,20 +1,19 @@
 // envia_midia.pb.js — manda o arquivo e os direitos ao Worker
 //
 // POR QUE ESTE ARQUIVO EXISTE
-// A fila (`sync_supabase.pb.js`) leva o ARTIGO. Mas o Worker só aceita mídia
-// de um artigo que já exista lá — `ASSET_NOT_FOUND` se tentar antes. Então a
-// mídia tem um caminho próprio, e ele roda DEPOIS: `onRecordAfterUpdateSuccess`
-// em `assets`, quando `sync_pending` acabou de virar falso, ou seja quando o
-// artigo foi confirmado no Supabase.
+// A fila (`sync_supabase.pb.js`) leva o ARTIGO. O Worker só aceita mídia de um
+// artigo que já exista lá — devolve `ASSET_NOT_FOUND` se tentar antes. Então a
+// mídia tem caminho próprio e roda DEPOIS: quando `sync_pending` do artigo
+// acabou de virar falso, ou seja quando o Supabase confirmou que o artigo
+// chegou.
 //
 // POR QUE NÃO JUNTO DO ARTIGO
-// Duas razões. Primeira: o artigo precisa existir lá para a mídia ter onde
-// pendurar (`asset_id`). Segunda: o payload com o arquivo em base64 infla
-// ~33%; mandar isso no mesmo corpo do artigo faria um envio de 12 MB de
-// imagem segurar o artigo inteiro por minutos na fila.
+// (1) o artigo precisa existir lá para a mídia ter onde pendurar (`asset_id`);
+// (2) o arquivo em base64 infla ~33% — um envio de 12 MB de imagem seguraria o
+// artigo inteiro na fila por minutos.
 //
 // O QUE VAI
-//   · o arquivo (base64) — foto SEMPRE; vídeo quando é upload
+//   · o arquivo em base64 — foto SEMPRE; vídeo quando é upload
 //   · `url` — vídeo quando é link
 //   · licença, fotógrafo, referência da licença, declaração de direitos
 //   · slot, ordem, alt, legenda, formato, dimensões
@@ -24,20 +23,27 @@
 // arquivo) e o banco tem CHECK constraint. Três camadas: tela, Worker, banco.
 // A tela sozinha não garante nada.
 //
-// ESTADO: `media.sync_pending` diz o que falta ir. Sucesso → false +
-// `synced_at`. Falha → continua pendente e o próximo artigo aprovado tenta de
-// novo; o cron de 5 min também varre a mídia pendente.
+// ─────────────────────────────────────────────────────────────────────
+// API DE ARQUIVO — MEDIDA, NÃO SUPOSTA (07/12)
+// ─────────────────────────────────────────────────────────────────────
+// Sondado no runtime: `$security.encodeToString` NÃO existe (devolve
+// undefined); `btoa` existe; `$app.dataDir()` não está documentado. O caminho
+// correto é o do guia:
+//     const fsys = $app.newFilesystem()
+//     const chave = registro.baseFilesPath() + '/' + registro.getString('file')
+//     const f = fsys.getFile(chave)      // devolve File
+//     fsys.close()                       // SEMPRE, em finally
+// `File.bytes()` dá os bytes; `btoa` monta o base64 byte a byte.
 //
 // NOTA (JSVM): cada callback roda em VM próprio. Tudo inline, repetido.
 
 onRecordAfterUpdateSuccess(async (e) => {
   try {
-    const colecao = e.record.collection().name
-    if (colecao !== 'assets') return
+    if (e.record.collection().name !== 'assets') return
 
     const pendenteAntes = e.record.original().getBool('sync_pending')
     const pendenteAgora = e.record.getBool('sync_pending')
-    // só interessa a hora em que o artigo ACABOU de ser confirmado no Core
+    // interessa só o momento em que o artigo ACABOU de ser confirmado
     if (!(pendenteAntes && !pendenteAgora)) return
 
     const worker = $secrets.get('WORKER_COMMIT_URL') || ''
@@ -46,7 +52,6 @@ onRecordAfterUpdateSuccess(async (e) => {
 
     const assetKey = e.record.getString('idempotency_key') || 'pb-' + e.record.id
 
-    // mídias deste artigo que ainda não foram
     let midias = []
     try {
       midias = $app.findRecordsByFilter(
@@ -70,22 +75,25 @@ onRecordAfterUpdateSuccess(async (e) => {
           continue
         }
 
-        // ── o arquivo ────────────────────────────────────────────
+        // ── o arquivo, pelo caminho oficial do storage ────────────
         let base64 = null
         const nomeArquivo = m.getString('file')
         if (nomeArquivo && nomeArquivo !== '') {
+          let fsys = null
           try {
-            const caminho =
-              $app.dataDir() + '/storage/' + m.collection().id + '/' + m.id + '/' + nomeArquivo
-            const f = $filesystem.fileFromPath(caminho)
+            fsys = $app.newFilesystem()
+            const chave = m.baseFilesPath() + '/' + nomeArquivo
+            const f = fsys.getFile(chave)
             if (f) {
-              // File -> bytes -> base64. `atob`/`btoa` não bastam para
-              // binário: percorrer os bytes e montar a string.
               const bytes = f.bytes()
-              base64 = $security.encodeToString(bytes, 'base64')
+              let bin = ''
+              for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i])
+              base64 = btoa(bin)
             }
           } catch (err) {
             console.warn('[midia] nao li o arquivo de ' + m.id + ': ' + err)
+          } finally {
+            if (fsys) fsys.close()
           }
         }
 
@@ -137,7 +145,7 @@ onRecordAfterUpdateSuccess(async (e) => {
             'X-Figaro-Signature': assinatura,
           },
           body: rawBody,
-          timeout: 60, // arquivo é maior que texto
+          timeout: 60, // arquivo é bem maior que texto
         })
 
         if (res.statusCode === 200 || res.statusCode === 201) {
