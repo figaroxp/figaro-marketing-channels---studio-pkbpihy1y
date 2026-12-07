@@ -8,7 +8,8 @@
 // Rotas:
 //   GET  /                          health
 //   GET  /health/supabase           diagnóstico: fala com o Supabase de verdade
-//   POST /marketingchannels/commit  { publication } | { asset } | { metric }
+//   GET  /health/media              diagnóstico: media_asset tem as colunas novas?
+//   POST /marketingchannels/commit  { publication } | { asset } | { metric } | { media }
 //
 // Sem dependências externas: sem npm install, sem bundler.
 // =====================================================================
@@ -18,6 +19,34 @@ const PROFILE = 'marketingchannels'
 const RATE_LIMIT = 60
 const RATE_WINDOW_MS = 60_000
 const buckets = new Map()
+
+// ---------------------------------------------------------------------
+// DIREITOS DE IMAGEM — a MESMA lista do Core.
+//
+// CC-BY-NC e CC-BY-ND NÃO estão aqui e não podem ser gravadas: a Figaro
+// comercializa experiências, e licença não-comercial ou sem-derivados é
+// proibida (Lei 9.610/98). Recusar aqui E no banco (CHECK constraint) é
+// proposital: a tela não garante nada, o destino tem de garantir.
+//
+// Nomes e valores iguais aos do `public.entity_media` do Core — é o que faz
+// o import ser cópia em vez de tradução.
+// ---------------------------------------------------------------------
+const LICENCAS = [
+  'figaro_commercial',
+  'licensed',
+  'press_kit',
+  'courtesy',
+  'CC_BY',
+  'CC_BY_SA',
+  'CC0',
+]
+
+const SLOTS = ['capa', 'corpo', 'cta', 'avatar']
+
+// Limite do payload: Worker tem memória e o JSON em base64 infla ~33%.
+// 20 MB de arquivo => ~27 MB de JSON. Acima disso o upload tem de ser outro
+// caminho (upload direto ao storage), não este.
+const MAX_BYTES = 20 * 1024 * 1024
 
 function rateLimit(ip) {
   const now = Date.now()
@@ -67,6 +96,11 @@ async function sha256Hex(obj) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+async function sha256Bytes(bytes) {
+  const buf = await crypto.subtle.digest('SHA-256', bytes)
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 function restHeaders(env, extra = {}) {
   return {
     apikey: env.SUPABASE_SERVICE_ROLE,
@@ -108,6 +142,25 @@ async function restInsert(env, table, row) {
     headers: restHeaders(env, {
       'Content-Type': 'application/json',
       Prefer: 'resolution=ignore-duplicates,return=representation',
+    }),
+    body: JSON.stringify(row),
+  })
+  const text = await res.text()
+  let parsed = null
+  try {
+    parsed = JSON.parse(text)
+  } catch (_) {
+    parsed = null
+  }
+  return { status: res.status, rows: parsed, raw: String(text).slice(0, 500) }
+}
+
+async function restPatch(env, table, query, row) {
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/${table}?${query}`, {
+    method: 'PATCH',
+    headers: restHeaders(env, {
+      'Content-Type': 'application/json',
+      Prefer: 'return=representation',
     }),
     body: JSON.stringify(row),
   })
@@ -185,6 +238,80 @@ function normalizarMetric(p) {
   }
 }
 
+// ---------------------------------------------------------------------
+// MEDIA — valida os direitos ANTES de qualquer coisa tocar o banco.
+//
+// A ordem importa: se a licença é proibida ou falta o fotógrafo de um CC,
+// nada é gravado. Gravar primeiro e "consertar depois" é como um crédito
+// errado vai ao ar sem ninguém ver.
+//
+// Devolve { pronto, erro } — um objeto, não exceção, para o chamador decidir.
+// ---------------------------------------------------------------------
+function conferirMedia(m) {
+  if (!m.media_key) return { erro: 'media_key ausente.' }
+  if (!m.asset_key) return { erro: 'asset_key ausente: mídia sem artigo não tem onde ser usada.' }
+
+  const kind = m.kind
+  if (kind !== 'photo' && kind !== 'video') {
+    return { erro: 'kind precisa ser "photo" ou "video".' }
+  }
+
+  // Foto é upload, nunca URL (decisão do Daniel, 07/12). Vídeo aceita link.
+  if (kind === 'photo') {
+    if (!m.file_base64) return { erro: 'Foto precisa do arquivo em base64 (file_base64).' }
+    if (m.url) return { erro: 'Foto não aceita `url`: é sempre upload.' }
+  } else {
+    if (!m.file_base64 && !m.url) return { erro: 'Vídeo precisa de arquivo ou de `url`.' }
+  }
+
+  if (!m.license_type) {
+    return {
+      erro:
+        'license_type é obrigatório. Licenças não comerciais (CC-BY-NC) e sem ' +
+        'derivados (CC-BY-ND) são proibidas: a Figaro comercializa experiências.',
+    }
+  }
+  if (!LICENCAS.includes(m.license_type)) {
+    return { erro: `license_type "${m.license_type}" não é aceita. Use: ${LICENCAS.join(', ')}.` }
+  }
+
+  const cc = ['CC_BY', 'CC_BY_SA'].includes(m.license_type)
+  if (cc && !(m.photographer || '').trim()) {
+    return {
+      erro:
+        `license_type ${m.license_type} exige photographer: o crédito do Core é ` +
+        'montado com photographer + license, e `credit` sozinho só vale para copyright.',
+    }
+  }
+
+  if (!m.rights_guaranteed) {
+    return {
+      erro:
+        'rights_guaranteed tem de ser true: "Confirmo que possuo autorização escrita ' +
+        'ou licença para uso comercial desta mídia pela Figaro XP".',
+    }
+  }
+
+  if (m.ai_generated && !(m.ai_tool || '').trim()) {
+    return { erro: 'Mídia gerada por IA exige ai_tool.' }
+  }
+
+  if (m.slot && !SLOTS.includes(m.slot)) {
+    return { erro: `slot "${m.slot}" não existe. Use: ${SLOTS.join(', ')}.` }
+  }
+
+  return { pronto: true }
+}
+
+// base64 -> Uint8Array. `atob` existe no runtime do Worker.
+function base64ParaBytes(b64) {
+  const limpo = String(b64).replace(/^data:[^;]+;base64,/, '')
+  const bin = atob(limpo)
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return bytes
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
@@ -209,6 +336,25 @@ export default {
           sample: Array.isArray(canal.data) ? canal.data.slice(0, 5) : null,
           upstream: canal.ok ? null : canal.raw,
         },
+      })
+    }
+
+    // Diz se a migração 008 já foi aplicada. Sem isso, a rota de mídia
+    // responde erro de coluna inexistente e parece bug do Worker.
+    if (request.method === 'GET' && url.pathname === '/health/media') {
+      const r = await restGetDiag(
+        env,
+        'media_asset',
+        'select=id,license_type,photographer,rights_guaranteed,sha256,asset_id&limit=1',
+      )
+      return ok({
+        ok: r.ok,
+        status: r.status,
+        colunas_novas: r.ok,
+        dica: r.ok
+          ? 'media_asset pronto para receber mídia com direitos.'
+          : 'Aplique artifacts/marketing-schema/008_media_asset_direitos.sql no Supabase.',
+        upstream: r.ok ? null : r.raw,
       })
     }
 
@@ -257,6 +403,141 @@ export default {
     }
 
     try {
+      // ═══════════════════════════════════════════════════════════════
+      // MEDIA — arquivo + direitos viajam juntos
+      // ═══════════════════════════════════════════════════════════════
+      if (body.media) {
+        const m = body.media
+
+        const conf = conferirMedia(m)
+        if (conf.erro) return erro('MEDIA_INVALID', conf.erro)
+
+        // 1. bytes (foto sempre; vídeo quando vier por arquivo)
+        let bytes = null
+        let sha = null
+        let tamanho = 0
+        if (m.file_base64) {
+          try {
+            bytes = base64ParaBytes(m.file_base64)
+          } catch (err) {
+            return erro('MEDIA_BAD_BASE64', 'file_base64 não decodifica: ' + err)
+          }
+          tamanho = bytes.length
+          if (tamanho === 0) return erro('MEDIA_EMPTY', 'O arquivo veio vazio.')
+          if (tamanho > MAX_BYTES) {
+            return erro(
+              'MEDIA_TOO_LARGE',
+              `Arquivo de ${Math.round(tamanho / 1048576)} MB; o limite desta rota é ` +
+                `${MAX_BYTES / 1048576} MB. Acima disso o upload precisa de outro caminho.`,
+            )
+          }
+          sha = await sha256Bytes(bytes)
+        }
+
+        // 2. o artigo existe? mídia órfã não serve de nada
+        const artigo = await restGetDiag(
+          env,
+          'content_asset',
+          `idempotency_key=eq.${encodeURIComponent(m.asset_key)}&select=id,core_article_ref`,
+        )
+        if (!artigo.ok) {
+          return erro(
+            'SUPABASE_QUERY_FAILED',
+            'consulta de content_asset falhou (' + artigo.status + '): ' + artigo.raw,
+            String(artigo.status),
+            500,
+          )
+        }
+        if (!Array.isArray(artigo.data) || artigo.data.length === 0) {
+          return erro(
+            'ASSET_NOT_FOUND',
+            'O artigo ' +
+              m.asset_key +
+              ' ainda não está no Supabase. Aprove o artigo ' +
+              '(a fila leva em até 5 min) e envie a mídia depois.',
+          )
+        }
+        const assetId = artigo.data[0].id
+
+        // 3. deduplicação por hash: o MESMO arquivo não vira duas linhas.
+        //    Se já existe, atualiza os direitos (a licença pode ter sido
+        //    corrigida) e devolve 200.
+        if (sha) {
+          const existente = await restGetDiag(env, 'media_asset', `sha256=eq.${sha}&select=id`)
+          if (existente.ok && Array.isArray(existente.data) && existente.data.length > 0) {
+            const id = existente.data[0].id
+            const patch = {
+              asset_id: assetId,
+              alt: m.alt ?? null,
+              caption: m.caption ?? null,
+              slot: m.slot ?? null,
+              sort_order: m.sort_order ?? 0,
+              license_type: m.license_type,
+              photographer: m.photographer ?? null,
+              license_ref: m.license_ref ?? null,
+              credit: m.credit ?? null,
+              rights_guaranteed: true,
+              ai_generated: !!m.ai_generated,
+              ai_tool: m.ai_tool ?? null,
+              format: m.format ?? null,
+              width: m.width ?? null,
+              height: m.height ?? null,
+            }
+            const r = await restPatch(env, 'media_asset', `id=eq.${id}`, patch)
+            if (r.status >= 200 && r.status < 300) {
+              return ok({ media: (r.rows && r.rows[0]) || { id }, deduplicated: true }, 200)
+            }
+            return erro('PG_' + (r.status || 500), r.raw, null, 500)
+          }
+        }
+
+        // 4. grava
+        const linha = {
+          kind: m.kind,
+          url: m.url ?? null,
+          alt: m.alt ?? null,
+          caption: m.caption ?? null,
+          slot: m.slot ?? null,
+          sort_order: m.sort_order ?? 0,
+          format: m.format ?? null,
+          width: m.width ?? null,
+          height: m.height ?? null,
+          license_type: m.license_type,
+          photographer: m.photographer ?? null,
+          license_ref: m.license_ref ?? null,
+          credit: m.credit ?? null,
+          rights_guaranteed: true,
+          ai_generated: !!m.ai_generated,
+          ai_tool: m.ai_tool ?? null,
+          sha256: sha,
+          asset_id: assetId,
+          media_key: m.media_key,
+          meta: {
+            // fica em `meta` porque a coluna `credit` não existe no schema;
+            // `jsonb` é o lugar previsto para o que não tem coluna própria.
+            credit: m.credit ?? null,
+            source_url: m.source_url ?? null,
+            bytes: tamanho,
+            slot: m.slot ?? null,
+            sort_order: m.sort_order ?? 0,
+            surface_key: m.surface_key ?? null,
+            // a imagem em si. Guardar o binário é decisão de armazenamento,
+            // não de schema — está aqui para o Core poder buscar sem
+            // depender do storage do Skip.
+            data_base64: m.file_base64 ?? null,
+          },
+        }
+
+        const { status, rows, raw } = await restInsert(env, 'media_asset', linha)
+        if (status >= 200 && status < 300 && Array.isArray(rows) && rows.length > 0) {
+          return ok({ media: rows[0], deduplicated: false, bytes: tamanho, sha256: sha }, 201)
+        }
+        if (status >= 200 && status < 300) return ok({ deduplicated: true }, 200)
+        const pg = pgCodeDe(rows, raw)
+        if (pg === '23505') return ok({ deduplicated: true }, 200)
+        return erro('PG_' + (pg || status), raw, pg, 500)
+      }
+
       if (body.asset) {
         const a = normalizarAsset(body.asset)
         if (!a.idempotency_key) return erro('MISSING_IDEMPOTENCY', 'idempotency_key ausente.')
@@ -405,7 +686,10 @@ export default {
         return erro('PG_' + (pg || status), raw, pg, 500)
       }
 
-      return erro('INVALID_PAYLOAD', 'Payload precisa de { asset }, { publication } ou { metric }.')
+      return erro(
+        'INVALID_PAYLOAD',
+        'Payload precisa de { asset }, { publication }, { metric } ou { media }.',
+      )
     } catch (err) {
       return erro('WORKER_ERROR', String(err && err.message ? err.message : err), null, 500)
     }
