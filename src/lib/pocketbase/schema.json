@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T14:13:15.777Z",
+  "generatedAt": "2026-12-07T17:34:42.463Z",
   "collections": [
     {
       "name": "users",
@@ -2105,11 +2105,14 @@
         {
           "name": "kind",
           "type": "select",
-          "required": false,
+          "required": true,
           "system": false,
           "selectValues": [
-            "photo",
-            "video"
+            "image",
+            "video",
+            "document",
+            "audio",
+            "embed"
           ]
         },
         {
@@ -2206,6 +2209,60 @@
           "type": "date",
           "required": false,
           "system": false
+        },
+        {
+          "name": "attribution",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "disclaimer",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "original_url",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "embed_url",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "is_cover",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "consent_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "consent_expires_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "consent_review_status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "not_required",
+            "approved",
+            "needs_consent",
+            "rejected"
+          ]
         }
       ],
       "indexes": [
