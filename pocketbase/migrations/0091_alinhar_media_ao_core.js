@@ -221,7 +221,10 @@ migrate(
     if (sobraram.length) problemas.push('SOBRARAM: ' + sobraram.join(','))
 
     const lic = final.fields.getByName('license_type')
-    if (lic && lic.type !== 'select') problemas.push('license_type nao e select')
+    // `field.type` é MÉTODO nesta versão do PocketBase (v0.36), não propriedade:
+    // comparar com 'select' direto dá sempre diferente e a migração falha.
+    if (lic && lic.type() !== 'select')
+      problemas.push('license_type nao e select: ' + (lic ? lic.type() : '?'))
     if (lic && (!lic.values || lic.values.length !== 7)) {
       problemas.push('license_type tem ' + (lic ? lic.values.length : 0) + ' valores, esperava 7')
     }
