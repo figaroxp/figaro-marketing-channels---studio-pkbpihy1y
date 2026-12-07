@@ -31,15 +31,9 @@ const buckets = new Map()
 // Nomes e valores iguais aos do `public.entity_media` do Core — é o que faz
 // o import ser cópia em vez de tradução.
 // ---------------------------------------------------------------------
-const LICENCAS = [
-  'figaro_commercial',
-  'licensed',
-  'press_kit',
-  'courtesy',
-  'CC_BY',
-  'CC_BY_SA',
-  'CC0',
-]
+const LICENCAS = ['copyright', 'CC_BY', 'CC_BY_SA', 'CC0', 'figaro_commercial', 'guest_consent']
+
+const TIPOS = ['image', 'video', 'document', 'audio', 'embed']
 
 const SLOTS = ['capa', 'corpo', 'cta', 'avatar']
 
@@ -252,16 +246,20 @@ function conferirMedia(m) {
   if (!m.asset_key) return { erro: 'asset_key ausente: mídia sem artigo não tem onde ser usada.' }
 
   const kind = m.kind
-  if (kind !== 'photo' && kind !== 'video') {
-    return { erro: 'kind precisa ser "photo" ou "video".' }
+  if (TIPOS.indexOf(kind) < 0) {
+    return { erro: `kind precisa ser um destes: ${TIPOS.join(', ')}.` }
   }
 
-  // Foto é upload, nunca URL (decisão do Daniel, 07/12). Vídeo aceita link.
-  if (kind === 'photo') {
-    if (!m.file_base64) return { erro: 'Foto precisa do arquivo em base64 (file_base64).' }
-    if (m.url) return { erro: 'Foto não aceita `url`: é sempre upload.' }
-  } else {
+  // Imagem é upload, nunca URL (decisão do Daniel, 07/12).
+  if (kind === 'image') {
+    if (!m.file_base64) return { erro: 'Imagem precisa do arquivo em base64 (file_base64).' }
+    if (m.url) return { erro: 'Imagem não aceita `url`: é sempre upload.' }
+  } else if (kind === 'video') {
     if (!m.file_base64 && !m.url) return { erro: 'Vídeo precisa de arquivo ou de `url`.' }
+  } else if (kind === 'embed') {
+    if (!(m.url || m.embed_url)) return { erro: 'Incorporado precisa de `url`/`embed_url`.' }
+  } else {
+    if (!m.file_base64) return { erro: `${kind} precisa de upload do arquivo.` }
   }
 
   if (!m.license_type) {

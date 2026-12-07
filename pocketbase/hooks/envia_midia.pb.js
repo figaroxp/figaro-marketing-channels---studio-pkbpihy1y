@@ -70,7 +70,8 @@ onRecordAfterUpdateSuccess(async (e) => {
     for (const m of midias) {
       try {
         const kind = m.getString('kind')
-        if (kind !== 'photo' && kind !== 'video') {
+        const TIPOS = ['image', 'video', 'document', 'audio', 'embed']
+        if (TIPOS.indexOf(kind) < 0) {
           console.warn('[midia] ' + m.id + ' sem kind valido — fica pendente')
           continue
         }
@@ -98,12 +99,21 @@ onRecordAfterUpdateSuccess(async (e) => {
         }
 
         const videoUrl = m.getString('video_url')
-        if (kind === 'photo' && !base64) {
-          console.warn('[midia] ' + m.id + ' foto sem arquivo legivel — fica pendente')
+        const embedUrl = m.getString('embed_url')
+        if (kind === 'image' && !base64) {
+          console.warn('[midia] ' + m.id + ' imagem sem arquivo legivel — fica pendente')
           continue
         }
         if (kind === 'video' && !base64 && !videoUrl) {
           console.warn('[midia] ' + m.id + ' video sem arquivo nem url — fica pendente')
+          continue
+        }
+        if (kind === 'embed' && !embedUrl) {
+          console.warn('[midia] ' + m.id + ' embed sem url — fica pendente')
+          continue
+        }
+        if ((kind === 'document' || kind === 'audio') && !base64) {
+          console.warn('[midia] ' + m.id + ' ' + kind + ' sem arquivo — fica pendente')
           continue
         }
 
@@ -113,7 +123,10 @@ onRecordAfterUpdateSuccess(async (e) => {
             asset_key: assetKey,
             kind: kind,
             file_base64: base64,
-            url: videoUrl || null,
+            // `url` é o endereço da mídia: link do vídeo quando é vídeo,
+            // link do embed quando é incorporado. Imagem e arquivo vão em
+            // base64 e o Core grava a URL do CDN dele.
+            url: videoUrl || embedUrl || null,
             format: m.getString('format') || null,
             slot: m.getString('slot') || null,
             sort_order: m.getInt('sort_order') || 0,
@@ -129,6 +142,14 @@ onRecordAfterUpdateSuccess(async (e) => {
             rights_guaranteed: m.getBool('rights_guaranteed'),
             ai_generated: m.getBool('ai_generated'),
             ai_tool: m.getString('ai_tool') || null,
+            attribution: m.getString('attribution') || null,
+            disclaimer: m.getString('disclaimer') || null,
+            original_url: m.getString('original_url') || null,
+            embed_url: embedUrl || null,
+            is_cover: m.getBool('is_cover'),
+            consent_at: m.getString('consent_at') || null,
+            consent_expires_at: m.getString('consent_expires_at') || null,
+            consent_review_status: m.getString('consent_review_status') || null,
           },
         }
 
