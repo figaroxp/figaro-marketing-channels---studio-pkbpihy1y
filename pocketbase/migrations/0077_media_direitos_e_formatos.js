@@ -74,11 +74,6 @@ migrate(
       specs = new Collection({
         name: 'image_surface_specs',
         type: 'base',
-        listRule: "@request.auth.id != ''",
-        viewRule: "@request.auth.id != ''",
-        createRule: "@request.auth.role = 'admin'",
-        updateRule: "@request.auth.role = 'admin'",
-        deleteRule: "@request.auth.role = 'admin'",
       })
       specs.fields.add(new TextField({ name: 'surface_key', required: true }))
       specs.fields.add(new TextField({ name: 'label', required: true }))
@@ -118,6 +113,13 @@ migrate(
       specs.indexes = [
         'CREATE UNIQUE INDEX `idx_surface_key` ON `image_surface_specs` (`surface_key`)',
       ]
+      // REGRAS depois dos campos: o PocketBase valida a regra contra os
+      // campos no momento do save, e `owner` ainda não existia acima.
+      specs.listRule = "@request.auth.id != ''"
+      specs.viewRule = "@request.auth.id != ''"
+      specs.createRule = "@request.auth.role = 'admin'"
+      specs.updateRule = "@request.auth.role = 'admin'"
+      specs.deleteRule = "@request.auth.role = 'admin'"
       app.save(specs)
     }
 
@@ -842,11 +844,6 @@ migrate(
       consents = new Collection({
         name: 'media_consents',
         type: 'base',
-        listRule: "@request.auth.id != ''",
-        viewRule: "@request.auth.id != ''",
-        createRule: "@request.auth.id != ''",
-        updateRule: "owner = @request.auth.id || @request.auth.role = 'admin'",
-        deleteRule: "owner = @request.auth.id || @request.auth.role = 'admin'",
       })
       consents.fields.add(new TextField({ name: 'guest_name' }))
       consents.fields.add(new TextField({ name: 'guest_email' }))
@@ -887,6 +884,12 @@ migrate(
           cascadeDelete: false,
         }),
       )
+      // REGRAS depois dos campos (a regra cita `owner`, que precisa existir).
+      consents.listRule = "@request.auth.id != ''"
+      consents.viewRule = "@request.auth.id != ''"
+      consents.createRule = "@request.auth.id != ''"
+      consents.updateRule = "owner = @request.auth.id || @request.auth.role = 'admin'"
+      consents.deleteRule = "owner = @request.auth.id || @request.auth.role = 'admin'"
       app.save(consents)
     }
 
