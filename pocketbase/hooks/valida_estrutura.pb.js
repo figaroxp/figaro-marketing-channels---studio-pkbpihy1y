@@ -1,41 +1,43 @@
 // valida_estrutura.pb.js — body_blocks com o vocabulário FECHADO do Core
 //
 // O contrato veio do Figaro Gossip (06/12/2026), que levantou do código de
-// produção do Core (`GossipArticleEditor`, `GossipArticle`) e de 168 blocos
-// em 16 artigos reais. É fonte primária — vale mais que qualquer suposição
-// minha.
+// produção do Core (`GossipArticleEditor`, `GossipArticle`) e de 168 blocos em
+// 16 artigos reais. É fonte primária — vale mais que qualquer suposição minha.
 //
 // ⚠ POR QUE ESTE HOOK É O PONTO MAIS IMPORTANTE DO FLUXO EDITORIAL:
-// tipo de bloco desconhecido NÃO dá erro no Core — **o bloco desaparece na
-// renderização** (`if type === "text" … return null`). Ou seja: um artigo com
-// bloco errado publica com pedaço faltando e ninguém vê até estar no ar. Por
-// isso a lista é fechada aqui, no banco.
+// tipo de bloco desconhecido NÃO dá erro no Core — o bloco DESAPARECE na
+// renderização (`if type === "text" … return null`). Um artigo com bloco
+// errado publica com pedaço faltando e ninguém vê até estar no ar. Por isso a
+// lista é fechada aqui, no banco.
 //
 // OS 6 TIPOS (não existe `paragraph`, não existe `list`):
-//   text     → { type, content }        content é HTML sanitizado
-//   heading  → { type, level:2|3, content }  (≤160 chars, texto simples)
+//   text     → { type, content }              content é HTML sanitizado
+//   heading  → { type, level:2|3, content }   ≤160 chars, texto simples
 //   image    → { type, url, alt, caption, credit, license, license_ref,
-//               photographer, ai_generated, ai_tool }
+//                photographer, ai_generated, ai_tool }
 //   quote    → { type, content, author }
-//   cta      → { type, cta_id }         só o id; a CTA vive no Core
-//   video    → { type, url, provider }  só YouTube e TikTok geram embed
+//   cta      → { type, cta_key } ou { type, cta_id }
+//   video    → { type, url, provider }        só YouTube e TikTok geram embed
 //
-// REGRAS DE NEGÓCIO (do documento dele, aplicadas aqui):
-//   · imagem com licença CC_* sem `photographer` → RECUSA (o crédito sai
-//     errado no site: o render usa photographer + license, `credit` sozinho
-//     não basta)
-//   · heading com mais de 160 caracteres → RECUSA (o Core trunca na tela)
-//   · `text` com markdown (`**`, `## `, `- ` no início da linha) → RECUSA,
-//     porque publica cru. Lista vai como <ul>/<li> dentro do HTML.
+// CTA — POR QUE A CHAVE E NÃO SÓ O ID (correção de 07/12):
+// a CTA vive em `gossip.ctas` no Core. Exigir `cta_id` invertia a ordem: o
+// artigo não podia ser escrito aqui antes de a CTA existir lá. Aceitar
+// `cta_key` (ex.: "concierge-pt") permite produzir agora e resolver o id na
+// importação — o Core cria ou reaproveita a CTA a partir da chave.
 //
-// ARMADILHAS DO POCKETBASE (medidas hoje, custaram 4 aplicações):
-//   1. No hook de REQUEST um campo JSON chega como **bytes UTF-8** (array de
-//      números), não como array de objetos. `Array.isArray` diz `true` e a
-//      validação recusa até o válido. Decodifique com String.fromCharCode +
-//      JSON.parse.
+// REGRAS DE NEGÓCIO:
+//   · imagem CC_* sem `photographer` → RECUSA (o crédito do Core usa
+//     photographer + license; `credit` sozinho só vale para copyright)
+//   · heading > 160 caracteres → RECUSA (o Core trunca na tela)
+//   · `text` com markdown (`**`, `## `, `- `) → RECUSA, porque publica cru
+//
+// ARMADILHAS DO POCKETBASE (medidas nesta sessão):
+//   1. No hook de REQUEST um campo JSON chega como BYTES UTF-8 (array de
+//      números). `Array.isArray` diz `true` e a validação recusa até o válido.
+//      Decodifique com String.fromCharCode + JSON.parse.
 //   2. O deploy RECUSA função de nível superior usada dentro de callback
-//      ("top-level declaration is referenced inside a callback"): o JSVM roda
-//      cada callback em VM próprio. Tudo inline, repetido. É feio e é o certo.
+//      ("top-level declaration is referenced inside a callback"): cada
+//      callback roda em VM próprio. Tudo inline, repetido.
 
 onRecordCreateRequest(
   (e) => {
@@ -88,7 +90,16 @@ onRecordCreateRequest(
       }
 
       const TIPOS = ['text', 'heading', 'image', 'quote', 'cta', 'video']
-      const LICENCAS = ['CC_BY', 'CC_BY_SA', 'CC0', 'figaro_commercial', 'copyright']
+      const LICENCAS = [
+        'figaro_commercial',
+        'licensed',
+        'press_kit',
+        'courtesy',
+        'CC_BY',
+        'CC_BY_SA',
+        'CC0',
+        'copyright',
+      ]
 
       for (let i = 0; i < valor.length; i++) {
         const b = valor[i]
@@ -104,8 +115,7 @@ onRecordCreateRequest(
               i +
               ']: tipo "' +
               b.type +
-              '" não existe no Core e NÃO ' +
-              'renderiza. Use um de: ' +
+              '" não existe no Core e NÃO renderiza. Use um de: ' +
               TIPOS.join(', ') +
               '.',
           )
@@ -122,8 +132,7 @@ onRecordCreateRequest(
             throw new BadRequestError(
               'body_blocks[' +
                 i +
-                '] (text) tem markdown, que publica cru. ' +
-                'Use HTML: <strong>, <em>, <ul><li>.',
+                '] (text) tem markdown, que publica cru. Use HTML: <strong>, <em>, <ul><li>.',
             )
           }
         }
@@ -156,10 +165,9 @@ onRecordCreateRequest(
                 i +
                 '] (image): licença "' +
                 b.license +
-                '" não existe. ' +
-                'Use: ' +
+                '" não é aceita. Use: ' +
                 LICENCAS.join(', ') +
-                '.',
+                '. CC-BY-NC e CC-BY-ND são proibidas (a Figaro comercializa).',
             )
           }
           const cc = b.license === 'CC_BY' || b.license === 'CC_BY_SA' || b.license === 'CC0'
@@ -169,8 +177,8 @@ onRecordCreateRequest(
                 i +
                 '] (image): licença ' +
                 b.license +
-                ' exige `photographer`. ' +
-                'Só `credit` não basta — o crédito do Core usa photographer + license.',
+                ' exige `photographer`. Só `credit` não basta — o crédito do Core usa ' +
+                'photographer + license.',
             )
           }
         }
@@ -182,9 +190,14 @@ onRecordCreateRequest(
         }
 
         if (b.type === 'cta') {
-          if (typeof b.cta_id !== 'string' || b.cta_id === '') {
+          const temId = typeof b.cta_id === 'string' && b.cta_id !== ''
+          const temChave = typeof b.cta_key === 'string' && b.cta_key !== ''
+          if (!temId && !temChave) {
             throw new BadRequestError(
-              'body_blocks[' + i + '] (cta) precisa de `cta_id` — a CTA vive no Core.',
+              'body_blocks[' +
+                i +
+                '] (cta) precisa de `cta_key` (ex.: "concierge-pt") ou de `cta_id` depois ' +
+                'de importado.',
             )
           }
         }
@@ -254,7 +267,16 @@ onRecordUpdateRequest(
       }
 
       const TIPOS = ['text', 'heading', 'image', 'quote', 'cta', 'video']
-      const LICENCAS = ['CC_BY', 'CC_BY_SA', 'CC0', 'figaro_commercial', 'copyright']
+      const LICENCAS = [
+        'figaro_commercial',
+        'licensed',
+        'press_kit',
+        'courtesy',
+        'CC_BY',
+        'CC_BY_SA',
+        'CC0',
+        'copyright',
+      ]
 
       for (let i = 0; i < valor.length; i++) {
         const b = valor[i]
@@ -270,8 +292,7 @@ onRecordUpdateRequest(
               i +
               ']: tipo "' +
               b.type +
-              '" não existe no Core e NÃO ' +
-              'renderiza. Use um de: ' +
+              '" não existe no Core e NÃO renderiza. Use um de: ' +
               TIPOS.join(', ') +
               '.',
           )
@@ -288,8 +309,7 @@ onRecordUpdateRequest(
             throw new BadRequestError(
               'body_blocks[' +
                 i +
-                '] (text) tem markdown, que publica cru. ' +
-                'Use HTML: <strong>, <em>, <ul><li>.',
+                '] (text) tem markdown, que publica cru. Use HTML: <strong>, <em>, <ul><li>.',
             )
           }
         }
@@ -322,10 +342,9 @@ onRecordUpdateRequest(
                 i +
                 '] (image): licença "' +
                 b.license +
-                '" não existe. ' +
-                'Use: ' +
+                '" não é aceita. Use: ' +
                 LICENCAS.join(', ') +
-                '.',
+                '. CC-BY-NC e CC-BY-ND são proibidas (a Figaro comercializa).',
             )
           }
           const cc = b.license === 'CC_BY' || b.license === 'CC_BY_SA' || b.license === 'CC0'
@@ -335,8 +354,8 @@ onRecordUpdateRequest(
                 i +
                 '] (image): licença ' +
                 b.license +
-                ' exige `photographer`. ' +
-                'Só `credit` não basta — o crédito do Core usa photographer + license.',
+                ' exige `photographer`. Só `credit` não basta — o crédito do Core usa ' +
+                'photographer + license.',
             )
           }
         }
@@ -348,9 +367,14 @@ onRecordUpdateRequest(
         }
 
         if (b.type === 'cta') {
-          if (typeof b.cta_id !== 'string' || b.cta_id === '') {
+          const temId = typeof b.cta_id === 'string' && b.cta_id !== ''
+          const temChave = typeof b.cta_key === 'string' && b.cta_key !== ''
+          if (!temId && !temChave) {
             throw new BadRequestError(
-              'body_blocks[' + i + '] (cta) precisa de `cta_id` — a CTA vive no Core.',
+              'body_blocks[' +
+                i +
+                '] (cta) precisa de `cta_key` (ex.: "concierge-pt") ou de `cta_id` depois ' +
+                'de importado.',
             )
           }
         }
