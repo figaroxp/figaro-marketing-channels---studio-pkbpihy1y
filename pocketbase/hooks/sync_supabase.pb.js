@@ -1,219 +1,197 @@
 /// <reference path="../pb_data/types.d.ts" />
 //
-// sync_supabase.pb.js — commit no ponto de aprovação
+// sync_supabase.pb.js — envio ao Core por FILA, não por transição de status
 //
-// ARQUITETURA (03/12/2026 · Daniel + Core Engine)
-//   O Skip NÃO fala com o Supabase. Ele fala SÓ com o Cloudflare Worker,
-//   que valida a assinatura HMAC e grava no schema `marketingchannels`.
-//   `marketingchannels` é exposto no Data API com RLS fechada: `anon` e
-//   `authenticated` não têm privilégio nenhum, só o `service_role` do Worker.
+// ─────────────────────────────────────────────────────────────────────
+// POR QUE MUDOU (07/12/2026)
+// ─────────────────────────────────────────────────────────────────────
+// O desenho anterior disparava na TRANSIÇÃO de status
+// (`antes !== 'aprovado' && agora === 'aprovado'`). Isso tinha dois defeitos
+// que a medição mostrou:
 //
-// CREDENCIAL DO SKIP — nenhuma chave do Supabase
-//     WORKER_COMMIT_URL  https://<worker>.workers.dev/marketingchannels/commit
-//     HMAC_SECRET        32+ bytes aleatórios; o MESMO valor no Worker
+//   1. Reprovar matava o envio para sempre. Quando o Daniel devolveu o D3 para
+//      `rascunho`, a transição deixou de existir e o retry — que só olha
+//      `sync_pending = true` — nunca mais o pegou. Um registro que sai do
+//      estado "aprovado" sai do pipeline em definitivo.
+//   2. Publicação que já nasceu `publicado` nunca disparou. D2 e D4 estão
+//      `publicado` desde novembro e NUNCA sincronizaram: o gatilho exige que a
+//      transição aconteça depois de ele estar olhando.
 //
-// CONTRATO DO WORKER (marketing-schema/002_worker_commit.js)
-//   POST <WORKER_COMMIT_URL>
-//   Headers: X-Figaro-Timestamp  unix segundos
-//            X-Figaro-Signature  hex(HMAC_SHA256(HMAC_SECRET,
-//                                timestamp + "." + rawBody))
-//   Body: { publication: {...} } | { asset: {...} }
-//   201 criado · 200 já existia (deduplicated) · 401 assinatura
-//   400 payload · 429 rate limited · 500 erro do Postgres
+// O desenho novo é o óbvio: **um campo de fila**. Se o registro deve existir
+// no Core e não está lá, `sync_pending = true`. Um job varre a fila e envia.
+// Não importa como o registro chegou nesse estado — aprovado, publicado,
+// reaprovado depois de uma reprovação — se está na fila, vai.
 //
-// VALORES DE STATUS — conferidos no banco, NÃO são os que eu tinha na
-// memória. Os nomes de campo estão em inglês, mas os VALORES dos selects
-// continuam em português (a migração 0020 não pegou — armadilha conhecida
-// do PocketBase: alterar f.values de SelectField não persiste).
-//   publications.status: rascunho · aprovado · publicado · descartado
-//   assets.status:       pauta · rascunho · em teste · pronto Core ·
-//                        publicado · arquivado
-// Por isso o gatilho compara 'aprovado' e 'pronto Core', e a linha enviada
-// ao Core leva status 'approved' — a tradução acontece aqui, na borda.
+// ─────────────────────────────────────────────────────────────────────
+// COMO FUNCIONA
+// ─────────────────────────────────────────────────────────────────────
+//   1. HOOK DE REQUEST (antes de gravar): marca `sync_pending = true` quando o
+//      registro passa a ser "coisa que o Core precisa ter":
+//        publications → status `aprovado` ou `publicado`
+//        assets       → status `pronto Core` ou `publicado`
+//      No update, marca se o STATUS entrou nesse conjunto, ou se um campo que
+//      o Core lê mudou. Editar uma observação interna NÃO reenvia.
 //
-// LIMPEZA 06/12/2026 (auditoria de Frankenstein):
-//   · `gossip_pillar` REMOVIDO do hook. Era fallback de `pillar`, mas o campo
-//     não existe mais em nenhuma coleção (migrações 0041 e 0046) — foi
-//     substituído pela taxonomia (`categories`), conforme correção de
-//     conceito do Daniel: não existe "pilar de canal".
-//     Verificado antes de remover: `getString` em campo inexistente devolve
-//     "" e NÃO lança, então o hook não estava quebrando — mas o fallback
-//     morto é exatamente o tipo de resto que confunde a próxima leitura.
-//   · `pillar` agora é ENUM com valor em inglês
-//     (inspiration/culture/concierge/opportunities/inside).
+//   2. CRON a cada 5 min: varre `sync_pending = true` nas duas coleções, monta
+//      o payload, assina e envia. Sucesso → `sync_pending = false` e
+//      `synced_at`. Falha → continua pendente e tenta de novo. É a fila.
+//
+// Isso também conserta o caso de ontem: devolver para rascunho não apaga o
+// `sync_pending`; se o registro é aprovado de novo, ele já está na fila.
+//
+// ─────────────────────────────────────────────────────────────────────
+// O QUE ESTE ARQUIVO NÃO FAZ
+// ─────────────────────────────────────────────────────────────────────
+// Não envia mídia junto do artigo: o Worker ainda não tem rota para isso (ver
+// `artifacts/proposta-midia-e-sync-core.md`). Envia só o que o contrato atual
+// do Worker aceita.
+//
+// ARQUITETURA (04/12/2026)
+//   Skip → Cloudflare Worker (HMAC) → Supabase `marketingchannels`.
+//   `service_role` NUNCA no Skip. Segredos: WORKER_COMMIT_URL, HMAC_SECRET.
+//
+// VALORES DE STATUS estão em PORTUGUÊS (confirmado no banco), mesmo com os
+// nomes de campo em inglês. A tradução para `approved` acontece na borda, no
+// Worker.
 //
 // NOTA (JSVM, verificado): cada callback roda em VM isolado — nenhuma
-// const/function de nível superior é visível dentro do callback.
+// const/function de nível superior é visível lá dentro. Por isso a lógica se
+// repete; é feio e é o que funciona.
 
-onRecordAfterUpdateSuccess(
-  async (e) => {
-    try {
-      const colecao = e.record.collection().name
-      const antes = e.record.original().getString('status')
-      const agora = e.record.getString('status')
+// ═══════════════════════════════════════════════════════════════════
+// 1. MARCAÇÃO — quem deve existir no Core entra na fila
+// ═══════════════════════════════════════════════════════════════════
 
-      // O gatilho NÃO pode depender de idempotency_key vazio: os posts que
-      // já existem foram semeados com chave. A idempotência do Core é a coluna
-      // UNIQUE do idempotency_key — se a linha já existe, o Worker responde
-      // 'deduplicated' e nada duplica. Idempotência é do destino, não do gatilho.
-      // Proteção contra reenvio: a chave só é renovada quando NÃO é sucesso.
-      const disparado =
-        (colecao === 'publications' && antes !== 'aprovado' && agora === 'aprovado') ||
-        (colecao === 'assets' && antes !== 'pronto Core' && agora === 'pronto Core')
+onRecordCreateRequest(
+  (e) => {
+    const status = e.record.getString('status')
+    const colecao = e.collection.name
+    const alvo =
+      colecao === 'publications'
+        ? status === 'aprovado' || status === 'publicado'
+        : status === 'pronto Core' || status === 'publicado'
 
-      if (!disparado) return
-
-      const worker = $secrets.get('WORKER_COMMIT_URL') || ''
-      const segredo = $secrets.get('HMAC_SECRET') || ''
-
-      // slug ESTÁVEL por registro: o mesmo post reenviado cai na mesma linha.
-      // Não usar data aqui — data nova a cada envio duplicaria a publicação.
-      const idem = 'pb-' + e.record.id
-      e.record.set('idempotency_key', idem)
-
-      let corpo = null
-      let bloqueio = ''
-
-      if (colecao === 'publications') {
-        // o Worker exige channel_ref para resolver channel_id — sem ele, 400
-        const canalId = e.record.getString('channel')
-        let channelRef = null
-        if (canalId !== '') {
-          try {
-            const canal = $app.findRecordById('channels', canalId)
-            channelRef = {
-              platform: canal.getString('platform'),
-              editorial_line: canal.getString('editorial_line') || '',
-              locale: canal.getString('locale') || 'pt-BR',
-            }
-          } catch (err) {
-            console.warn('[commit] canal não encontrado:', err)
-          }
-        }
-
-        if (!channelRef || !channelRef.platform) {
-          bloqueio = 'sem canal resolvível (o Worker rejeita sem channel_ref)'
-        } else {
-          corpo = {
-            publication: {
-              channel_ref: channelRef,
-              asset_key: null, // publications não tem relation com assets preenchida por chave
-              offer_key: null, // publications NÃO tem campo de oferta — ver nota no README
-              copy_blocks: e.record.getString('body') ? [e.record.getString('body')] : [],
-              funnel: e.record.getString('funnel_stage') || null,
-              click_destination: e.record.getString('click_destination') || null,
-              pillar: e.record.getString('pillar') || null,
-              tracking_code: e.record.getString('tracking_code') || null,
-              scheduled_for: e.record.getString('scheduled_for') || null,
-              approved_by_ref: e.record.getString('approved_by') || null,
-              idempotency_key: idem,
-            },
-          }
-        }
-      } else {
-        // assets: status 'pronto Core' -> Core status 'approved'
-        // category_slug vem da relation `categories` (taxonomia de 711 nós);
-        // o campo `category` é um select de 6 letras maiúsculas, não é slug.
-        let categorySlug = null
-        try {
-          const ids = e.record.get('categories')
-          if (ids && ids.length > 0) {
-            const primeira = $app.findRecordById('categories', ids[0])
-            categorySlug = primeira.getString('slug') || null
-          }
-        } catch (err) {
-          console.warn('[commit] categories não resolveu:', err)
-        }
-
-        corpo = {
-          asset: {
-            title: e.record.getString('title'),
-            slug: e.record.getString('proposed_slug') || e.record.id,
-            body_blocks: e.record.get('body_blocks') || [],
-            category_slug: categorySlug,
-            skill: e.record.getString('skill') || null,
-            prompt_version: e.record.getString('prompt_version') || null,
-            created_by_ref: e.record.getString('owner') || null,
-            idempotency_key: idem,
-          },
-        }
-      }
-
-      let sucesso = false
-
-      if (bloqueio !== '') {
-        console.warn(
-          '[commit] ' + colecao + '/' + e.record.id + ' — ' + bloqueio + '. Fica pendente.',
-        )
-      } else if (!worker || !segredo) {
-        console.warn(
-          '[commit] WORKER_COMMIT_URL ou HMAC_SECRET ausente — ' +
-            colecao +
-            '/' +
-            e.record.id +
-            ' fica pendente.',
-        )
-      } else {
-        try {
-          // o corpo é serializado UMA vez: a assinatura cobre exatamente estes bytes
-          const rawBody = JSON.stringify(corpo)
-          const ts = String(Math.floor(Date.now() / 1000))
-          // hex HMAC-SHA256(segredo, ts + "." + rawBody) — igual ao Worker
-          const assinatura = $security.hs256(ts + '.' + rawBody, segredo)
-
-          const res = await $http.send({
-            url: worker,
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Figaro-Timestamp': ts,
-              'X-Figaro-Signature': assinatura,
-            },
-            body: rawBody,
-            timeout: 20,
-          })
-
-          if (res.statusCode === 200 || res.statusCode === 201) {
-            console.log('[commit] ok ' + res.statusCode + ' (' + colecao + ')')
-            sucesso = true
-          } else {
-            console.warn(
-              '[commit] worker respondeu ' +
-                res.statusCode +
-                ': ' +
-                (res.body ? JSON.stringify(res.body).slice(0, 300) : ''),
-            )
-          }
-        } catch (err) {
-          console.warn('[commit] falha de transporte:', err)
-        }
-      }
-
-      e.record.set('sync_pending', !sucesso)
-      if (sucesso) e.record.set('synced_at', new Date().toISOString())
-      $app.save(e.record)
-    } finally {
-      e.next()
-    }
+    if (alvo) e.record.set('sync_pending', true)
+    e.next()
   },
   'publications',
   'assets',
 )
 
-// ---------- retry a cada 15 min ----------
-cronAdd('retry_commit_worker', '*/15 * * * *', async () => {
+onRecordUpdateRequest(
+  (e) => {
+    const colecao = e.collection.name
+    const status = e.record.getString('status')
+    const antes = e.record.original().getString('status')
+
+    const elegivel =
+      colecao === 'publications'
+        ? status === 'aprovado' || status === 'publicado'
+        : status === 'pronto Core' || status === 'publicado'
+
+    if (!elegivel) {
+      e.next()
+      return
+    }
+
+    // Campos que o Core lê. Editar `notes` (interno) não reenvia nada.
+    const relevantes =
+      colecao === 'publications'
+        ? [
+            'body',
+            'channel',
+            'tracking_code',
+            'scheduled_for',
+            'pillar',
+            'funnel_stage',
+            'click_destination',
+            'approved_by',
+            'variant',
+            'locale',
+          ]
+        : [
+            'title',
+            'subtitle',
+            'proposed_slug',
+            'body_blocks',
+            'meta_description',
+            'categories',
+            'author_key',
+            'country_code',
+            'city_slug',
+            'tags',
+            'skill',
+            'prompt_version',
+            'cta_key',
+            'cta_url',
+          ]
+
+    let mudou = status !== antes
+    for (let i = 0; i < relevantes.length; i++) {
+      const campo = relevantes[i]
+      const agoraVal = e.record.getString(campo)
+      const antesVal = e.record.original().getString(campo)
+      if (agoraVal !== antesVal) {
+        mudou = true
+        break
+      }
+    }
+
+    if (mudou) e.record.set('sync_pending', true)
+    e.next()
+  },
+  'publications',
+  'assets',
+)
+
+// ═══════════════════════════════════════════════════════════════════
+// 2. FILA — o job que envia
+// ═══════════════════════════════════════════════════════════════════
+//
+// Roda a cada 5 minutos. Varre as duas coleções; um registro que falhou fica
+// pendente e o ciclo seguinte tenta de novo. Não existe "perdeu o envio":
+// só existe "ainda não foi".
+
+cronAdd('fila_commit_worker', '*/5 * * * *', async () => {
   const worker = $secrets.get('WORKER_COMMIT_URL') || ''
   const segredo = $secrets.get('HMAC_SECRET') || ''
-  if (!worker || !segredo) return
+  if (!worker || !segredo) {
+    console.warn('[commit] fila parada: WORKER_COMMIT_URL ou HMAC_SECRET ausente')
+    return
+  }
 
-  // só o que falhou. Post gravado com sucesso nunca fica pendente.
-  const pendentes = $app.findRecordsByFilter('publications', 'sync_pending = true', '', 20, 0)
-  if (pendentes.length === 0) return
+  const enviar = async (rawBody) => {
+    const ts = String(Math.floor(Date.now() / 1000))
+    const assinatura = $security.hs256(ts + '.' + rawBody, segredo)
+    const res = await $http.send({
+      url: worker,
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Figaro-Timestamp': ts,
+        'X-Figaro-Signature': assinatura,
+      },
+      body: rawBody,
+      timeout: 20,
+    })
+    return res
+  }
 
-  for (const m of pendentes) {
+  // ── publicações ────────────────────────────────────────────────
+  let pubs = []
+  try {
+    pubs = $app.findRecordsByFilter('publications', 'sync_pending = true', '', 20, 0)
+  } catch (err) {
+    console.warn('[commit] nao consegui ler a fila de publications: ' + err)
+  }
+
+  for (const p of pubs) {
     try {
-      const canalId = m.getString('channel')
-      if (canalId === '') continue
+      const canalId = p.getString('channel')
+      if (canalId === '') {
+        console.warn('[commit] ' + p.id + ' sem canal — fica pendente')
+        continue
+      }
 
       let channelRef = null
       try {
@@ -224,51 +202,117 @@ cronAdd('retry_commit_worker', '*/15 * * * *', async () => {
           locale: canal.getString('locale') || 'pt-BR',
         }
       } catch (err) {
-        console.warn('[commit] retry: canal sumiu em ' + m.id)
+        console.warn('[commit] canal ' + canalId + ' sumiu (registro ' + p.id + ')')
         continue
       }
-      if (!channelRef.platform) continue
+      if (!channelRef.platform) {
+        console.warn('[commit] ' + p.id + ' com canal sem plataforma — fica pendente')
+        continue
+      }
+
+      // chave ESTÁVEL por registro: reenviar cai na mesma linha do Core
+      const idem = p.getString('idempotency_key') || 'pb-' + p.id
+      if (!p.getString('idempotency_key')) {
+        p.set('idempotency_key', idem)
+        $app.save(p)
+      }
 
       const corpo = {
         publication: {
           channel_ref: channelRef,
           asset_key: null,
           offer_key: null,
-          copy_blocks: m.getString('body') ? [m.getString('body')] : [],
-          funnel: m.getString('funnel_stage') || null,
-          click_destination: m.getString('click_destination') || null,
-          pillar: m.getString('pillar') || null,
-          tracking_code: m.getString('tracking_code') || null,
-          scheduled_for: m.getString('scheduled_for') || null,
-          approved_by_ref: m.getString('approved_by') || null,
-          idempotency_key: m.getString('idempotency_key'),
+          copy_blocks: p.getString('body') ? [p.getString('body')] : [],
+          funnel: p.getString('funnel_stage') || null,
+          click_destination: p.getString('click_destination') || null,
+          pillar: p.getString('pillar') || null,
+          tracking_code: p.getString('tracking_code') || null,
+          scheduled_for: p.getString('scheduled_for') || null,
+          approved_by_ref: p.getString('approved_by') || null,
+          idempotency_key: idem,
         },
       }
 
-      const rawBody = JSON.stringify(corpo)
-      const ts = String(Math.floor(Date.now() / 1000))
-      const assinatura = $security.hs256(ts + '.' + rawBody, segredo)
-
-      const res = await $http.send({
-        url: worker,
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Figaro-Timestamp': ts,
-          'X-Figaro-Signature': assinatura,
-        },
-        body: rawBody,
-        timeout: 20,
-      })
-
+      const res = await enviar(JSON.stringify(corpo))
       if (res.statusCode === 200 || res.statusCode === 201) {
-        m.set('sync_pending', false)
-        m.set('synced_at', new Date().toISOString())
-        $app.save(m)
-        console.log('[commit] retry ok ' + m.id)
+        p.set('sync_pending', false)
+        p.set('synced_at', new Date().toISOString())
+        $app.save(p)
+        console.log('[commit] pub ok ' + p.id + ' (' + res.statusCode + ')')
+      } else {
+        console.warn(
+          '[commit] pub ' +
+            p.id +
+            ' recusada ' +
+            res.statusCode +
+            ': ' +
+            (res.body ? JSON.stringify(res.body).slice(0, 220) : ''),
+        )
       }
     } catch (err) {
-      console.warn('[commit] retry falhou ' + m.id, err)
+      console.warn('[commit] pub ' + p.id + ' falhou: ' + err)
+    }
+  }
+
+  // ── artigos ────────────────────────────────────────────────────
+  let arts = []
+  try {
+    arts = $app.findRecordsByFilter('assets', 'sync_pending = true', '', 20, 0)
+  } catch (err) {
+    console.warn('[commit] nao consegui ler a fila de assets: ' + err)
+  }
+
+  for (const a of arts) {
+    try {
+      const idem = a.getString('idempotency_key') || 'pb-' + a.id
+      if (!a.getString('idempotency_key')) {
+        a.set('idempotency_key', idem)
+        $app.save(a)
+      }
+
+      // category_slug vem da TAXONOMIA (`categories`, 711 nós). O campo
+      // `category` é um select de 6 letras maiúsculas e não serve.
+      let categorySlug = null
+      try {
+        const ids = a.get('categories')
+        if (ids && ids.length > 0) {
+          categorySlug = $app.findRecordById('categories', ids[0]).getString('slug') || null
+        }
+      } catch (err) {
+        console.warn('[commit] categories de ' + a.id + ' nao resolveu')
+      }
+
+      const corpo = {
+        asset: {
+          title: a.getString('title'),
+          slug: a.getString('proposed_slug') || a.id,
+          body_blocks: a.get('body_blocks') || [],
+          category_slug: categorySlug,
+          skill: a.getString('skill') || null,
+          prompt_version: a.getString('prompt_version') || null,
+          created_by_ref: a.getString('owner') || null,
+          idempotency_key: idem,
+        },
+      }
+
+      const res = await enviar(JSON.stringify(corpo))
+      if (res.statusCode === 200 || res.statusCode === 201) {
+        a.set('sync_pending', false)
+        a.set('synced_at', new Date().toISOString())
+        $app.save(a)
+        console.log('[commit] asset ok ' + a.id + ' (' + res.statusCode + ')')
+      } else {
+        console.warn(
+          '[commit] asset ' +
+            a.id +
+            ' recusado ' +
+            res.statusCode +
+            ': ' +
+            (res.body ? JSON.stringify(res.body).slice(0, 220) : ''),
+        )
+      }
+    } catch (err) {
+      console.warn('[commit] asset ' + a.id + ' falhou: ' + err)
     }
   }
 })
