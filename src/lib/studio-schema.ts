@@ -35,6 +35,7 @@ export type CampoTipo =
   | 'relacao'
   | 'relacao_multi'
   | 'categorias_multi'
+  | 'arquivo'
   | 'bool'
 
 export interface Campo {
@@ -60,6 +61,8 @@ export interface Campo {
    * O banco guarda o identificador; a tela mostra o rótulo.
    */
   opcoesRotulo?: Record<string, string>
+  /** Tipos MIME aceitos, só para `tipo: 'arquivo'`. */
+  aceita?: string
 }
 
 export interface ModuloConfig {
@@ -115,16 +118,31 @@ export const MERCADOS_LISTA = MERCADOS
 
 const STATUS_PUBLICACAO = ['rascunho', 'aprovado', 'publicado', 'descartado']
 
-// Licença de mídia: o Core grava o valor FINAL, num conjunto fechado, e monta
-// o crédito a partir de `photographer` + `license` (o `credit` sozinho só vale
-// para copyright). Por isso o enum é o do Core, não um rótulo livre.
-const LICENCAS_MIDIA = ['CC_BY', 'CC_BY_SA', 'CC0', 'figaro_commercial', 'copyright']
+// Licença de mídia — ESPELHO do modal "Direitos da imagem" do Core.
+//
+// Fonte: as 7 opções do modal, enviadas pelo Daniel em 07/12. O banco é
+// backend, então o VALOR é o identificador em inglês; o RÓTULO é exatamente
+// o texto que a pessoa lê no Core. Função igual → mesma pergunta, mesmo nome.
+//
+// CC-BY-NC e CC-BY-ND (não-comercial e sem-derivados) NÃO entram: a Figaro
+// comercializa experiências, então essas licenças não servem (Lei 9.610/98).
+const LICENCAS_MIDIA = [
+  'figaro_commercial',
+  'licensed',
+  'press_kit',
+  'courtesy',
+  'CC_BY',
+  'CC_BY_SA',
+  'CC0',
+]
 const LICENCAS_ROTULO: Record<string, string> = {
-  CC_BY: 'CC BY',
-  CC_BY_SA: 'CC BY-SA',
-  CC0: 'CC0 (domínio público)',
-  figaro_commercial: 'Própria Figaro / licenciada',
-  copyright: 'Direitos reservados',
+  figaro_commercial: 'Própria (Figaro) — foto ou arte criada pela Figaro',
+  licensed: 'Licenciada / comprada — banco de imagens, agência ou compra direta',
+  press_kit: 'Cortesia / press kit — cedida pela marca oficial em divulgação',
+  courtesy: 'Cortesia do autor — autor/artista autorizou por escrito',
+  CC_BY: 'Creative Commons — CC BY (crédito + link)',
+  CC_BY_SA: 'Creative Commons — CC BY-SA (crédito + link, derivados mesma licença)',
+  CC0: 'Domínio público (CC0) — sem restrições, crédito recomendado',
 }
 
 export const MODULOS: Record<string, ModuloConfig> = {
@@ -788,8 +806,8 @@ export const MODULOS: Record<string, ModuloConfig> = {
     campoTitulo: 'caption',
     ordenar: '-created',
     expandir: 'asset,channel',
-    colunas: ['caption', 'media_type', 'license', 'asset', 'created'],
-    filtros: ['media_type', 'license'],
+    colunas: ['caption', 'slot', 'license_type', 'asset', 'created'],
+    filtros: ['slot', 'license_type', 'kind'],
     busca: ['caption', 'alt', 'credit', 'photographer'],
     campos: [
       {
@@ -813,10 +831,99 @@ export const MODULOS: Record<string, ModuloConfig> = {
         colecao: 'channels',
         rotuloRelacao: 'code',
       },
-      { nome: 'url', rotulo: 'URL', tipo: 'url', obrigatorio: true, larga: true },
+      // ── arquivo e tipo (o Core separa foto de vídeo) ──────────────
+      {
+        nome: 'kind',
+        rotulo: 'Tipo de mídia',
+        tipo: 'select',
+        opcoes: ['photo', 'video'],
+        opcoesRotulo: { photo: 'Foto (upload)', video: 'Vídeo (upload ou link)' },
+        obrigatorio: true,
+      },
+      // Foto: SEMPRE upload. Vídeo: upload OU link. O hook recusa o resto —
+      // é a regra "para fotos sempre upload sem URL".
+      {
+        nome: 'file',
+        rotulo: 'Arquivo (foto obrigatória; vídeo opcional se houver link)',
+        tipo: 'arquivo',
+        aceita:
+          'image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/tiff,video/mp4,video/quicktime,video/webm,video/x-msvideo,video/x-matroska,video/mpeg,video/x-ms-wmv,video/x-flv,video/3gpp',
+        larga: true,
+      },
+      { nome: 'video_url', rotulo: 'Link do vídeo (só vídeo)', tipo: 'url', larga: true },
+      {
+        nome: 'format',
+        rotulo: 'Formato',
+        tipo: 'select',
+        opcoes: [
+          'JPG',
+          'PNG',
+          'WebP',
+          'GIF',
+          'AVIF',
+          'HEIC',
+          'TIFF',
+          'BMP',
+          'MP4',
+          'MOV',
+          'WebM',
+          'AVI',
+          'MKV',
+          'MPEG',
+          'WMV',
+          'FLV',
+          '3GP',
+        ],
+      },
+      { nome: 'width', rotulo: 'Largura (px)', tipo: 'numero' },
+      { nome: 'height', rotulo: 'Altura (px)', tipo: 'numero' },
+      { nome: 'alt', rotulo: 'Texto alternativo', tipo: 'text', larga: true },
+      { nome: 'caption', rotulo: 'Legenda', tipo: 'textarea', larga: true },
+
+      // ── DIREITOS DA IMAGEM — espelho do modal do Core ───────────────
+      {
+        nome: 'license_type',
+        rotulo: 'Origem / licença',
+        tipo: 'select',
+        opcoes: LICENCAS_MIDIA,
+        opcoesRotulo: LICENCAS_ROTULO,
+        obrigatorio: true,
+      },
+      // CC BY e CC BY-SA exigem autor E link. CC0 não exige (crédito é
+      // recomendado). O hook valida — sem isso o crédito sai errado no site.
+      { nome: 'photographer', rotulo: 'Autor / fotógrafo', tipo: 'text' },
+      { nome: 'license_ref', rotulo: 'Link da licença', tipo: 'url', larga: true },
+      {
+        nome: 'credit',
+        rotulo: 'Crédito (opcional)',
+        tipo: 'text',
+        larga: true,
+        placeholder: 'Ex.: Foto: Ana Costa / Divulgação',
+      },
+      {
+        nome: 'source_url',
+        rotulo: 'URL da fonte (opcional)',
+        tipo: 'url',
+        larga: true,
+        placeholder: 'https://...',
+      },
+      {
+        nome: 'rights_guaranteed',
+        rotulo:
+          'Confirmo que possuo autorização escrita ou licença para uso comercial desta mídia pela Figaro XP',
+        tipo: 'bool',
+      },
+      {
+        nome: 'ai_generated',
+        rotulo: 'Esta imagem foi gerada ou editada por inteligência artificial',
+        tipo: 'bool',
+      },
+      { nome: 'ai_tool', rotulo: 'Ferramenta de IA (obrigatória se IA)', tipo: 'text' },
+
+      // ── onde a mídia entra ───────────────────────────────────────────
       {
         nome: 'slot',
-        rotulo: 'Posição',
+        rotulo: 'Posição no artigo',
         tipo: 'select',
         opcoes: ['capa', 'corpo', 'cta', 'avatar'],
         opcoesRotulo: {
@@ -827,32 +934,14 @@ export const MODULOS: Record<string, ModuloConfig> = {
         },
       },
       { nome: 'sort_order', rotulo: 'Ordem no texto', tipo: 'numero' },
+      { nome: 'sha256', rotulo: 'Hash SHA-256 (auditoria)', tipo: 'text' },
       {
-        nome: 'media_type',
-        rotulo: 'Tipo',
-        tipo: 'select',
-        opcoes: ['capa', 'corpo', 'cta', 'avatar'],
+        nome: 'surface',
+        rotulo: 'Superfície de exibição',
+        tipo: 'relacao',
+        colecao: 'image_surface_specs',
+        rotuloRelacao: 'code',
       },
-      {
-        nome: 'license',
-        rotulo: 'Licença',
-        tipo: 'select',
-        opcoes: LICENCAS_MIDIA,
-        opcoesRotulo: LICENCAS_ROTULO,
-      },
-      // O crédito do Core é montado com `photographer` + `license`. Só
-      // `credit` não basta — e licença CC sem fotógrafo sai errado no site.
-      { nome: 'photographer', rotulo: 'Fotógrafo (obrigatório em CC)', tipo: 'text' },
-      { nome: 'credit', rotulo: 'Crédito livre', tipo: 'text' },
-      { nome: 'license_ref', rotulo: 'Referência da licença', tipo: 'url', larga: true },
-      { nome: 'source_url', rotulo: 'Página de origem', tipo: 'url', larga: true },
-      { nome: 'hash', rotulo: 'Hash (auditoria)', tipo: 'text' },
-      { nome: 'width', rotulo: 'Largura (px)', tipo: 'numero' },
-      { nome: 'height', rotulo: 'Altura (px)', tipo: 'numero' },
-      { nome: 'ai_generated', rotulo: 'Gerada por IA', tipo: 'bool' },
-      { nome: 'ai_tool', rotulo: 'Ferramenta de IA', tipo: 'text' },
-      { nome: 'alt', rotulo: 'Alt', tipo: 'text', larga: true },
-      { nome: 'caption', rotulo: 'Legenda', tipo: 'textarea', larga: true },
       { nome: 'categories', rotulo: 'Categorias', tipo: 'categorias_multi' },
     ],
   },

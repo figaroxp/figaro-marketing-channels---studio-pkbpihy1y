@@ -276,13 +276,24 @@ function conferirMedia(m) {
   }
 
   const cc = ['CC_BY', 'CC_BY_SA'].includes(m.license_type)
-  if (cc && !(m.photographer || '').trim()) {
-    return {
-      erro:
-        `license_type ${m.license_type} exige photographer: o crédito do Core é ` +
-        'montado com photographer + license, e `credit` sozinho só vale para copyright.',
+  // CC BY e CC BY-SA exigem autor E o link da licença — é o que o modal do
+  // Core promete na descrição de cada opção. CC0 NÃO exige: crédito lá é
+  // recomendado, não condição.
+  if (['CC_BY', 'CC_BY_SA'].includes(m.license_type)) {
+    if (!(m.photographer || '').trim()) {
+      return {
+        erro:
+          `license_type ${m.license_type} exige photographer: o crédito do Core ` +
+          'é "Foto de {autor} — CC BY". Sem o autor, o crédito sai errado.',
+      }
+    }
+    if (!(m.license_ref || '').trim()) {
+      return {
+        erro: `license_type ${m.license_type} exige license_ref (o link da licença).`,
+      }
     }
   }
+  // CC0: "Sem restrições. Crédito recomendado." — recomendado não é exigido.
 
   if (!m.rights_guaranteed) {
     return {
