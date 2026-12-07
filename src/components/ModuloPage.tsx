@@ -229,17 +229,44 @@ function FormRegistro({
   const salvar = useMutation({
     mutationFn: async () => {
       const payload: Any = {}
+      // Upload precisa de FormData: um File dentro de JSON vira "{}" e o
+      // PocketBase grava a mídia sem arquivo. Só usa FormData quando existe
+      // arquivo escolhido; o resto continua JSON puro (mais simples de depurar).
+      const form = new FormData()
+      let temArquivo = false
+
       for (const c of config.campos) {
         if (c.sistema) continue // campos de sistema (ex: sync_pending) nunca vão no form
         const v = valores[c.nome]
+
+        if (c.tipo === 'arquivo') {
+          if (v instanceof File) {
+            temArquivo = true
+            form.append(c.nome, v)
+          }
+          continue // sem arquivo escolhido, não manda nada (não apaga o atual)
+        }
+
         if (c.tipo === 'numero') payload[c.nome] = v === '' || v === null ? null : Number(v)
         else if (c.tipo === 'multi' || c.tipo === 'categorias_multi' || c.tipo === 'relacao_multi')
           // relação múltipla é lista de ids: mandar string quebraria o PATCH
           payload[c.nome] = Array.isArray(v) ? v : v ? [v] : []
         else payload[c.nome] = v === '' ? '' : v
       }
-      if (editando) await pb.collection(config.colecao).update(registro!.id, payload)
-      else await pb.collection(config.colecao).create(payload)
+
+      if (temArquivo) {
+        for (const chave of Object.keys(payload)) {
+          const valor = payload[chave]
+          if (Array.isArray(valor)) valor.forEach((x) => form.append(chave + '[]', String(x)))
+          else if (valor !== null && valor !== undefined) form.append(chave, String(valor))
+        }
+        if (editando) await pb.collection(config.colecao).update(registro!.id, form)
+        else await pb.collection(config.colecao).create(form)
+      } else if (editando) {
+        await pb.collection(config.colecao).update(registro!.id, payload)
+      } else {
+        await pb.collection(config.colecao).create(payload)
+      }
     },
     onSuccess: () => {
       toast.success(editando ? 'Registro atualizado.' : 'Registro criado.')
@@ -287,6 +314,23 @@ function FormRegistro({
                     onCheckedChange={(checado) => set(c.nome, checado)}
                   />
                   <span className="text-sm text-neutral-600">{v ? 'Sim' : 'Não'}</span>
+                </div>
+              ) : c.tipo === 'arquivo' ? (
+                <div className="space-y-2">
+                  <Input
+                    id={id}
+                    type="file"
+                    accept={c.aceita}
+                    onChange={(e) => set(c.nome, e.target.files?.[0] ?? '')}
+                  />
+                  {/* Edição: o arquivo atual não volta para o input, então
+                      dizemos o que está gravado e que escolher outro troca. */}
+                  {editando && registro?.[c.nome] && !(v instanceof File) && (
+                    <p className="text-xs text-neutral-500">
+                      Arquivo atual: {String(registro[c.nome]).slice(0, 40)} — escolha outro para
+                      substituir.
+                    </p>
+                  )}
                 </div>
               ) : c.tipo === 'textarea' ? (
                 <Textarea
@@ -418,31 +462,24 @@ function FormRegistro({
                   placeholder={c.placeholder}
                 />
               )}
+
+              {c.nome in (valores as Any) && erro && null}
             </div>
           )
         })}
 
       {erro && (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800"
-        >
+        <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           {erro}
         </div>
       )}
 
-      <DialogFooter className="gap-2">
-        <Button type="button" variant="ghost" onClick={onFechar}>
-          <XCircle className="mr-1.5 h-4 w-4" aria-hidden />
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onFechar}>
           Cancelar
         </Button>
-        <Button
-          type="submit"
-          disabled={salvar.isPending}
-          className="bg-red-600 text-white hover:bg-red-700"
-        >
-          <CheckCircle2 className="mr-1.5 h-4 w-4" aria-hidden />
-          {salvar.isPending ? 'Salvando…' : editando ? 'Salvar alterações' : 'Criar'}
+        <Button type="submit" disabled={salvar.isPending}>
+          {salvar.isPending ? 'Salvando…' : editando ? 'Salvar' : 'Criar'}
         </Button>
       </DialogFooter>
     </form>
@@ -450,756 +487,434 @@ function FormRegistro({
 }
 
 /**
- * PainelRevisao — a tela de decidir de uma publicação.
+ * Painel de revisão — o que o Maestro vê ao abrir uma publicação.
  *
- * Pedido do Daniel (06/12/2026):
- *   "O que falta é o modal/botão de 'não aprovado' ... eu posso justificar
- *    porque não aprovei e volta para a fila de produção para corrigir para
- *    quem fez (inclusive o bot) e posso colocar as notas."
- *   "Para quando aprovo, o sistema deve me apresentar o conteúdo para copiar
- *    para que eu possa publicar ou agendar."
- *   "...duas etapas: aprovado, que libera conteúdo pronto para copiar e
- *    colar, com passo a passo completo de como fazer no canal ... e depois
- *    que esse processo é feito, seria legal ter uma coluna de realizado."
- *
- * Estrutura, de cima para baixo:
- *   1. SITUAÇÃO — aguardando aprovação, aprovado ou realizado.
- *   2. O CONTEÚDO — o texto exato para copiar. Se estiver vazio, a tela DIZ
- *      isso; não deixa a pessoa achar que é falha de tela (6 das 9
- *      publicações estão sem corpo).
- *   3. COMO PUBLICAR — o passo a passo do canal, com a hora sugerida.
- *   4. DECISÃO — aprovar, não aprovar com motivo, ou marcar como realizado.
- *
- * AO APROVAR O PAINEL NÃO FECHA. Descoberto testando: fechar obrigava a
- * reabrir o card para copiar o texto — o oposto do que ele pediu. Agora
- * aprovar mantém o painel aberto, já em estado "aprovado", com o texto à mão.
- *
- * "Não aprovado" volta o status para `rascunho` e soma em `revision`: o
- * motivo fica em `review_note`, que é o que quem produziu lê ao reabrir.
- * Ver a migração 0065 para o porquê de não criar um 5º status.
+ * Não é o formulário de 25 campos: é a peça pronta, com o que precisa ser
+ * decidido. Corpo vazio aparece com aviso explícito (é o banco, não a tela).
+ * "Não aprovar" exige motivo e volta o registro para `rascunho` somando
+ * `revision` — o mesmo caminho de quem produziu. Aprovar NÃO fecha o painel:
+ * fechar obrigaria a reabrir para copiar, e o pedido é o oposto.
  */
-
-const PLATAFORMAS_WHATSAPP = 'WhatsApp'
-
-/** Passo a passo por plataforma. Texto, não estrutura: muda com o canal. */
-function passosDePublicacao(plataforma?: string, canal?: string): string[] {
-  if (!plataforma || plataforma === PLATAFORMAS_WHATSAPP) {
-    return [
-      'Abra o WhatsApp e entre no canal "' + (canal || 'da Figaro XP') + '".',
-      'Toque em Publicar / Nova atualização do canal.',
-      'Cole o texto abaixo inteiro — não corte a última linha, é ela que traz o link.',
-      'Confira o link do Concierge antes de publicar: é ele que leva ao atendimento.',
-      'Publique e volte aqui para marcar como realizado.',
-    ]
-  }
-  if (plataforma === 'Instagram') {
-    return [
-      'Abra o Instagram do perfil "' + (canal || '') + '".',
-      'Crie o post (imagem ou carrossel) e cole a legenda abaixo.',
-      'Se a peça tiver stories, publique a sequência na mesma hora.',
-      'Publique e volte aqui para marcar como realizado.',
-    ]
-  }
-  return [
-    'Abra a plataforma "' + (plataforma || 'do canal') + '".',
-    'Cole o texto abaixo no campo de publicação.',
-    'Publique e volte aqui para marcar como realizado.',
-  ]
-}
-
-const fmtDataHora = (d?: string, hora?: string) => {
-  if (!d) return 'sem data'
-  const m = String(d).match(/^(\d{4})-(\d{2})-(\d{2})/)
-  const dia = m ? `${m[3]}/${m[2]}/${m[1]}` : '—'
-  return hora ? `${dia} às ${hora}` : dia
-}
-
-function Situacao({ publicacao }: { publicacao: Any }) {
-  const status = publicacao.status
-  const realizado = !!publicacao.realized_at
-
-  if (realizado) {
-    return (
-      <div className="rounded-lg border border-green-300 bg-green-50 p-3 text-sm text-green-900">
-        <strong>Realizado</strong> em {fmtDataHora(publicacao.realized_at)}.
-        {publicacao.realized_note ? ' ' + publicacao.realized_note : ''}
-      </div>
-    )
-  }
-  if (status === 'publicado') {
-    return (
-      <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-        <strong>Marcado como publicado</strong>, mas ainda sem confirmação de que saiu no canal.
-        Marque como realizado depois de colar.
-      </div>
-    )
-  }
-  if (status === 'aprovado') {
-    return (
-      <div className="rounded-lg border border-blue-300 bg-blue-50 p-3 text-sm text-blue-900">
-        <strong>Aprovado.</strong> Copie o texto, publique no canal e marque como realizado.
-        {publicacao.scheduled_time ? ' Hora sugerida: ' + publicacao.scheduled_time + '.' : ''}
-      </div>
-    )
-  }
-  if (status === 'rascunho' && (publicacao.revision || 0) > 0) {
-    return (
-      <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900">
-        <strong>Voltou para produção</strong> ({publicacao.revision}ª revisão).
-        {publicacao.review_note ? ' Motivo: ' + publicacao.review_note : ''}
-      </div>
-    )
-  }
-  return (
-    <div className="rounded-lg border border-neutral-300 bg-neutral-50 p-3 text-sm text-neutral-700">
-      <strong>Rascunho.</strong> Aguardando a primeira decisão.
-    </div>
-  )
-}
-
-export function PainelRevisao({
-  publicacao: publicacaoInicial,
+function PainelRevisao({
+  registro,
   onFechar,
   onEditar,
-  onAtualizado,
 }: {
-  publicacao: Any
+  registro: Any
   onFechar: () => void
-  /** Abre o formulário completo — para corrigir o texto sem sair da tela. */
-  onEditar?: () => void
-  /** Avisa a página para recarregar a lista depois de uma decisão. */
-  onAtualizado?: () => void
+  onEditar: () => void
 }) {
   const qc = useQueryClient()
-  const [decisao, setDecisao] = useState<'aprovar' | 'reprovar' | 'realizar' | null>(null)
+  const [reprovando, setReprovando] = useState(false)
   const [motivo, setMotivo] = useState('')
-  const [aviso, setAviso] = useState('')
+  const [erro, setErro] = useState('')
 
-  // Estado local do registro: aprovar NÃO fecha o painel (ver comentário do
-  // componente), então ele precisa refletir o novo status sem recarregar.
-  const [pub, setPub] = useState<Any>(publicacaoInicial)
-  const publicacao = pub
-
-  const corpo = String(publicacao.body || '')
-  const canal = publicacao.expand?.channel
-  const passos = passosDePublicacao(canal?.platform, canal?.title || canal?.code)
-
-  const invalidar = () => {
-    qc.invalidateQueries({ queryKey: ['modulo'] })
-    qc.invalidateQueries({ queryKey: ['dashboard'] })
-    qc.invalidateQueries({ queryKey: ['relacoes'] })
-  }
-
-  type Resultado = { mensagem: string; fechar: boolean; publicacao?: Any }
-
-  const aplicar = useMutation<Resultado | undefined>({
-    mutationFn: async () => {
-      if (!decisao) return
-      const agora = new Date().toISOString()
-
-      if (decisao === 'aprovar') {
-        await pb.collection('publications').update(publicacao.id, {
-          status: 'aprovado',
-          approved_at: agora,
-          reviewed_at: agora,
-          review_note: motivo.trim(),
-        })
-        return {
-          mensagem: 'Aprovado. O texto está aqui para copiar.',
-          fechar: false,
-          publicacao: {
-            ...publicacao,
-            status: 'aprovado',
-            approved_at: agora,
-            reviewed_at: agora,
-            review_note: motivo.trim(),
-          },
-        }
-      }
-
-      if (decisao === 'reprovar') {
-        if (!motivo.trim()) {
-          throw new Error('Escreva o motivo: é ele que volta para quem produziu.')
-        }
-        const revisaoAtual = Number(publicacao.revision || 0)
-        await pb.collection('publications').update(publicacao.id, {
-          status: 'rascunho',
-          reviewed_at: agora,
-          review_note: motivo.trim(),
-          revision: revisaoAtual + 1,
-          approved_at: '',
-        })
-        return {
-          mensagem: 'Não aprovado. Voltou para produção com o motivo.',
-          fechar: true,
-        }
-      }
-
-      // realizar: confirma que saiu no canal
-      await pb.collection('publications').update(publicacao.id, {
-        status: 'publicado',
-        published_at: publicacao.published_at || agora,
-        realized_at: agora,
-        realized_note: motivo.trim(),
-      })
-      return { mensagem: 'Marcado como realizado.', fechar: true }
+  const atualizar = useMutation({
+    mutationFn: async (mudanca: Any) => {
+      await pb.collection('publications').update(registro.id, mudanca)
     },
-    onSuccess: (resultado) => {
-      if (resultado?.mensagem) toast.success(resultado.mensagem)
-      invalidar()
-      onAtualizado?.()
-
-      if (resultado?.fechar) {
-        onFechar()
-        return
-      }
-
-      // Aprovado: o painel FICA ABERTO, já no estado aprovado, com o texto
-      // à mão para copiar. É o que o Daniel pediu.
-      if (resultado?.publicacao) setPub(resultado.publicacao)
-      setDecisao(null)
-      setMotivo('')
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['modulo'] })
+      qc.invalidateQueries({ queryKey: ['dashboard'] })
     },
-    onError: (e) => setAviso(getErrorMessage(e)),
+    onError: (e) => setErro(getErrorMessage(e)),
   })
 
-  const copiar = async () => {
-    try {
-      await navigator.clipboard.writeText(corpo)
-      toast.success('Texto copiado.')
-    } catch {
-      toast.error('O navegador não deixou copiar. Selecione o texto e copie à mão.')
-    }
+  const aprovar = () => {
+    setErro('')
+    atualizar.mutate({
+      status: 'aprovado',
+      review_note: '',
+      reviewed_at: new Date().toISOString(),
+    })
+    toast.success('Aprovado. O conteúdo está liberado para copiar abaixo.')
   }
 
-  const podeRealizar = publicacao.status === 'aprovado' || publicacao.status === 'publicado'
+  const reprovar = () => {
+    if (motivo.trim() === '') {
+      setErro('Escreva o motivo — é o que quem produziu vai ler.')
+      return
+    }
+    setErro('')
+    atualizar.mutate({
+      status: 'rascunho',
+      review_note: motivo.trim(),
+      revision: Number(registro.revision || 0) + 1,
+      reviewed_at: new Date().toISOString(),
+    })
+    toast.success('Devolvido para a produção com o seu motivo.')
+    setReprovando(false)
+    onFechar()
+  }
+
+  const realizado = () => {
+    setErro('')
+    atualizar.mutate({
+      realized_at: new Date().toISOString(),
+      realized_note: motivo.trim(),
+      status: 'publicado',
+    })
+    toast.success('Marcado como realizado.')
+    onFechar()
+  }
+
+  const corpo = String(registro.body || '')
+  const canal = registro.expand?.channel
+  const aprovado = registro.status === 'aprovado'
+  const publicado = registro.status === 'publicado'
 
   return (
-    <Dialog open onOpenChange={(v) => !v && onFechar()}>
-      <DialogContent className="max-h-[92dvh] max-w-3xl overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="pr-6 leading-snug">{publicacao.title}</DialogTitle>
-          <DialogDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {publicacao.tracking_code && (
-              <span className="font-mono text-xs">{publicacao.tracking_code}</span>
-            )}
-            {canal && <span>{canal.title || canal.code}</span>}
-            {canal?.platform && <span>{canal.platform}</span>}
-            <span>{fmtDataHora(publicacao.scheduled_for, publicacao.scheduled_time)}</span>
-            {publicacao.validation && <span>validação: {publicacao.validation}</span>}
-          </DialogDescription>
-        </DialogHeader>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <Badge variant="outline">{String(registro.tracking_code || '—')}</Badge>
+        <Badge>{String(registro.status || '—')}</Badge>
+        {canal && (
+          <Badge variant="outline">
+            {String(canal.code || '')} · {String(canal.platform || '')}
+          </Badge>
+        )}
+        {Number(registro.revision || 0) > 0 && (
+          <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800">
+            revisão {Number(registro.revision)}
+          </Badge>
+        )}
+        {registro.scheduled_for && (
+          <span className="text-neutral-600">
+            {fmtData(registro.scheduled_for)}
+            {registro.scheduled_time ? ' às ' + String(registro.scheduled_time) : ''}
+          </span>
+        )}
+      </div>
 
-        <div className="space-y-5">
-          <Situacao publicacao={publicacao} />
-
-          {/* ── 2. O CONTEÚDO ─────────────────────────────────────── */}
-          <section>
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold">Conteúdo para copiar</h3>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="border-red-600 text-red-600 hover:bg-red-50"
-                onClick={copiar}
-                disabled={!corpo}
-              >
-                Copiar texto
-              </Button>
-            </div>
-            {corpo ? (
-              <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-lg border border-neutral-200 bg-neutral-50 p-3 font-sans text-sm leading-relaxed">
-                {corpo}
-              </pre>
-            ) : (
-              <div className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800">
-                <p className="font-semibold">Esta publicação não tem texto cadastrado.</p>
-                <p className="mt-1">
-                  Não é falha da tela: o campo de corpo está vazio no banco. Quem produziu precisa
-                  escrever o texto antes de você aprovar — ou você mesmo pode escrever no botão
-                  “Editar tudo”, abaixo.
-                </p>
-              </div>
-            )}
-          </section>
-
-          {/* ── 3. COMO PUBLICAR ──────────────────────────────────── */}
-          <section>
-            <h3 className="mb-2 text-sm font-bold">Como publicar neste canal</h3>
-            <ol className="list-decimal space-y-1.5 pl-5 text-sm text-neutral-700">
-              {passos.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ol>
-            {publicacao.scheduled_time && (
-              <p className="mt-2 text-sm text-neutral-600">
-                Hora sugerida pelo conteúdo: <strong>{publicacao.scheduled_time}</strong>
-              </p>
-            )}
-          </section>
-
-          {/* ── 4. DECISÃO ────────────────────────────────────────── */}
-          <section className="rounded-lg border border-neutral-200 p-4">
-            <h3 className="mb-3 text-sm font-bold">Sua decisão</h3>
-
-            {!decisao ? (
-              <div className="flex flex-wrap gap-2">
-                {publicacao.status !== 'aprovado' && publicacao.status !== 'publicado' && (
-                  <Button
-                    type="button"
-                    className="bg-green-600 text-white hover:bg-green-700"
-                    onClick={() => setDecisao('aprovar')}
-                  >
-                    <CheckCircle2 className="mr-1.5 h-4 w-4" aria-hidden />
-                    Aprovar
-                  </Button>
-                )}
-                {publicacao.status !== 'publicado' && publicacao.status !== 'descartado' && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="border-red-600 text-red-600 hover:bg-red-50"
-                    onClick={() => setDecisao('reprovar')}
-                  >
-                    <XCircle className="mr-1.5 h-4 w-4" aria-hidden />
-                    Não aprovar
-                  </Button>
-                )}
-                {podeRealizar && (
-                  <Button
-                    type="button"
-                    className="bg-blue-600 text-white hover:bg-blue-700"
-                    onClick={() => setDecisao('realizar')}
-                  >
-                    <CheckCircle2 className="mr-1.5 h-4 w-4" aria-hidden />
-                    Marcar como realizado
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <form
-                className="space-y-3"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  setAviso('')
-                  aplicar.mutate()
-                }}
-              >
-                <p className="text-sm font-semibold">
-                  {decisao === 'aprovar'
-                    ? 'Aprovar esta publicação'
-                    : decisao === 'reprovar'
-                      ? 'Não aprovar — o motivo volta para quem produziu'
-                      : 'Confirmar que saiu no canal'}
-                </p>
-                <div>
-                  <Label htmlFor="motivo-revisao" className="mb-1.5 block">
-                    {decisao === 'reprovar'
-                      ? 'Por que não aprovo (obrigatório)'
-                      : 'Observação (opcional)'}
-                  </Label>
-                  <Textarea
-                    id="motivo-revisao"
-                    value={motivo}
-                    onChange={(e) => setMotivo(e.target.value)}
-                    rows={3}
-                    placeholder={
-                      decisao === 'reprovar'
-                        ? 'Ex.: falta o preço e a data de validade da oferta; o tom está genérico.'
-                        : decisao === 'realizar'
-                          ? 'Ex.: publiquei no canal PT às 18h05.'
-                          : 'Ex.: aprovado, pode publicar hoje às 18h.'
-                    }
-                  />
-                </div>
-
-                {aviso && (
-                  <div
-                    role="alert"
-                    className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800"
-                  >
-                    {aviso}
-                  </div>
-                )}
-
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="submit"
-                    disabled={aplicar.isPending}
-                    className={
-                      decisao === 'reprovar'
-                        ? 'bg-red-600 text-white hover:bg-red-700'
-                        : decisao === 'realizar'
-                          ? 'bg-blue-600 text-white hover:bg-blue-700'
-                          : 'bg-green-600 text-white hover:bg-green-700'
-                    }
-                  >
-                    {aplicar.isPending
-                      ? 'Salvando…'
-                      : decisao === 'reprovar'
-                        ? 'Confirmar não aprovado'
-                        : decisao === 'realizar'
-                          ? 'Confirmar realizado'
-                          : 'Confirmar aprovação'}
-                  </Button>
-                  <Button type="button" variant="ghost" onClick={() => setDecisao(null)}>
-                    Voltar
-                  </Button>
-                </div>
-              </form>
-            )}
-
-            {publicacao.review_note && !decisao && (
-              <p className="mt-3 rounded bg-neutral-50 p-3 text-sm text-neutral-600">
-                <strong>Última observação:</strong> {publicacao.review_note}
-              </p>
-            )}
-          </section>
-
-          <DialogFooter className="gap-2">
-            {onEditar && (
-              <Button type="button" variant="outline" onClick={onEditar}>
-                <Pencil className="mr-1.5 h-4 w-4" aria-hidden />
-                Editar tudo
-              </Button>
-            )}
-            <Button type="button" variant="ghost" onClick={onFechar}>
-              Fechar
-            </Button>
-          </DialogFooter>
+      {registro.review_note && (
+        <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <strong>Motivo da última devolução:</strong> {String(registro.review_note)}
         </div>
-      </DialogContent>
-    </Dialog>
-  )
-}
+      )}
 
-/** Mensagem clara quando a chave do wrapper não existe em MODULOS — no lugar de
- * um crash de runtime (tela branca). */
-function ConfigFaltando({ chave }: { chave: string }) {
-  return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 lg:px-8">
-      <header className="mb-6">
-        <h1 className="text-3xl font-bold tracking-tight">Módulo indisponível</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          A configuração do módulo “{chave}” não foi encontrada. A chave usada pelo wrapper em{' '}
-          <code>src/pages</code> precisa existir em <code>MODULOS</code>, em{' '}
-          <code>src/lib/studio-schema.ts</code>.
-        </p>
-      </header>
+      <div>
+        <div className="mb-1.5 flex items-center justify-between">
+          <Label>Conteúdo para copiar</Label>
+          {corpo && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                navigator.clipboard.writeText(corpo)
+                toast.success('Texto copiado.')
+              }}
+            >
+              Copiar
+            </Button>
+          )}
+        </div>
+        {corpo ? (
+          <Textarea readOnly value={corpo} rows={12} className="font-normal" />
+        ) : (
+          <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+            Este registro está <strong>sem texto no banco</strong>. Não é problema da tela: o campo{' '}
+            <code>body</code> está vazio. Volte para a produção antes de publicar.
+          </div>
+        )}
+      </div>
+
+      {canal && (
+        <div className="rounded-md border border-neutral-200 bg-neutral-50 p-3 text-sm">
+          <strong className="mb-1 block">Como publicar no canal</strong>
+          <ol className="ml-4 list-decimal space-y-1 text-neutral-700">
+            <li>Abra o canal {String(canal.title || canal.code || '')}.</li>
+            <li>Copie o texto acima e cole na mensagem.</li>
+            <li>
+              Anexe a imagem ou o vídeo previsto
+              {registro.scheduled_time ? ' e agende para ' + String(registro.scheduled_time) : ''}.
+            </li>
+            <li>Volte aqui e marque "Realizado" — é o que mede o ritmo de verdade.</li>
+          </ol>
+        </div>
+      )}
+
+      {erro && (
+        <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+          {erro}
+        </div>
+      )}
+
+      {reprovando ? (
+        <div className="space-y-2">
+          <Label htmlFor="motivo-reprovacao">Por que não aprovar?</Label>
+          <Textarea
+            id="motivo-reprovacao"
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value)}
+            rows={3}
+            placeholder="Ex.: a oferta expirou em 02/12; atualizar a data antes de publicar."
+          />
+          <div className="flex gap-2">
+            <Button type="button" variant="destructive" onClick={reprovar}>
+              Devolver para produção
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setReprovando(false)}>
+              Cancelar
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <DialogFooter className="flex-wrap gap-2">
+          <Button type="button" variant="outline" onClick={onEditar}>
+            <Pencil className="mr-2 h-4 w-4" /> Editar
+          </Button>
+          {!publicado && (
+            <Button type="button" variant="outline" onClick={() => setReprovando(true)}>
+              <XCircle className="mr-2 h-4 w-4" /> Não aprovar
+            </Button>
+          )}
+          {!aprovado && !publicado && (
+            <Button type="button" onClick={aprovar} disabled={atualizar.isPending}>
+              <CheckCircle2 className="mr-2 h-4 w-4" /> Aprovar
+            </Button>
+          )}
+          {aprovado && (
+            <Button type="button" onClick={realizado} disabled={atualizar.isPending}>
+              <CheckCircle2 className="mr-2 h-4 w-4" /> Marcar como realizado
+            </Button>
+          )}
+          <Button type="button" variant="ghost" onClick={onFechar}>
+            Fechar
+          </Button>
+        </DialogFooter>
+      )}
     </div>
   )
 }
 
-/** Página de módulo CRUD: lista, filtros, busca, novo e editar (modal). */
+function ConfigFaltando({ chave }: { chave: string }) {
+  return (
+    <Card>
+      <CardHeader>
+        <h2 className="text-lg font-semibold">Módulo "{chave}" não configurado</h2>
+      </CardHeader>
+      <CardContent className="text-sm text-neutral-600">
+        Este módulo não está declarado em <code>src/lib/studio-schema.ts</code>. Se ele deveria
+        existir, falta uma entrada no mapa <code>MODULOS</code>.
+      </CardContent>
+    </Card>
+  )
+}
+
 function PaginaModulo({ config }: { config: ModuloConfig }) {
+  const qc = useQueryClient()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [busca, setBusca] = useState('')
-  const [filtros, setFiltros] = useState<Record<string, string>>({})
-  const [aberto, setAberto] = useState(false)
-  const [editando, setEditando] = useState<Any | null>(null)
-  // Duas telas para o mesmo registro em Materiais:
-  //   'revisao' — decide e publica (o fluxo do Maestro)
-  //   'edicao'  — mexe em todos os campos (o formulário genérico)
-  // Pedido do Daniel (06/12): o card tem de abrir o conteúdo para copiar e
-  // decidir, não um formulário de 25 campos.
-  const [modo, setModo] = useState<'revisao' | 'edicao'>('edicao')
-
-  // Abrir direto num registro: `?registro=<id>`.
-  //
-  // É o que faz o card do Dashboard levar a pessoa EXATAMENTE no item, em vez
-  // de na lista: com a lista longa, "abrir a tela" custa procurar — e o
-  // pedido foi não perder o timing do que precisa ser feito.
-  const [parametros, setParametros] = useSearchParams()
-  const idParaAbrir = parametros.get('registro')
-  // O efeito que consome `idParaAbrir` fica DEPOIS de `lista`, porque usa
-  // `lista.data`: aqui em cima ele estaria em TDZ e quebraria a tela.
-
-  const lista = useQuery({
-    queryKey: ['modulo', config.colecao],
-    // Nada é engolido: o status HTTP e a mensagem crua do PocketBase vão
-    // para a tela e para o console. Antes, falha de leitura e coleção vazia
-    // tinham exatamente a mesma aparência ("nenhum registro").
-    queryFn: async () => {
-      try {
-        return (await pb.collection(config.colecao).getFullList({
-          sort: config.ordenar,
-          expand: config.expandir,
-        })) as unknown as Any[]
-      } catch (e: any) {
-        const status = e?.status ?? e?.statusCode ?? '?'
-        const msg =
-          e?.response?.message ?? e?.message ?? (typeof e === 'string' ? e : 'erro desconhecido')
-        const dados = e?.response?.data ? JSON.stringify(e.response.data) : ''
-        console.error('[lista] ' + config.colecao + ' falhou', status, msg, dados)
-        throw new Error('HTTP ' + status + ' — ' + msg + (dados ? ' — ' + dados : ''))
-      }
-    },
-    retry: false,
+  const [filtros, setFiltros] = useState<Any>({})
+  const [modal, setModal] = useState<{ aberto: boolean; registro: Any | null }>({
+    aberto: false,
+    registro: null,
   })
 
-  // Consome `?registro=` uma vez e limpa o parâmetro, para que fechar o modal
-  // não o reabra. Só roda quando os dados já chegaram.
+  const lista = useQuery({
+    queryKey: ['modulo', config.colecao, busca, filtros],
+    queryFn: async () => {
+      const partes: string[] = []
+      if (busca.trim()) {
+        const campos = config.busca.length ? config.busca : [config.campoTitulo]
+        const ou = campos.map((c) => `${c} ~ "${busca.trim()}"`).join(' || ')
+        partes.push(`(${ou})`)
+      }
+      for (const chave of Object.keys(filtros)) {
+        const valor = filtros[chave]
+        if (valor) partes.push(`${chave} = "${valor}"`)
+      }
+      const filtro = partes.join(' && ')
+      const registros = (await pb.collection(config.colecao).getFullList({
+        sort: config.ordenar,
+        expand: config.expandir,
+        filter: filtro || undefined,
+      })) as unknown as Any[]
+      return registros
+    },
+  })
+
+  // `?registro=<id>` abre o item direto — é o que o card do Dashboard usa
+  // para não obrigar a procurar na lista.
+  //
+  // O efeito fica DEPOIS do useQuery de `lista`, de propósito: se viesse
+  // antes, `lista.data` estaria em TDZ e a tela quebrava.
+  const jaAbriu = useMemo(() => ({ feito: false }), [])
   useEffect(() => {
-    if (!idParaAbrir) return
-    if (!lista.data) return
-    const alvo = lista.data.find((r) => r.id === idParaAbrir)
-    if (alvo) {
-      setEditando(alvo)
-      setModo(temFluxoDeAprovacao(config.colecao) ? 'revisao' : 'edicao')
-      setAberto(true)
+    const id = searchParams.get('registro')
+    if (!id || !lista.data || jaAbriu.feito) return
+    const achado = lista.data.find((r) => r.id === id)
+    if (achado) {
+      jaAbriu.feito = true
+      setModal({ aberto: true, registro: achado })
+      const proximo = new URLSearchParams(searchParams)
+      proximo.delete('registro')
+      setSearchParams(proximo, { replace: true })
     }
-    const proximos = new URLSearchParams(parametros)
-    proximos.delete('registro')
-    setParametros(proximos, { replace: true })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idParaAbrir, lista.data])
+  }, [lista.data, searchParams, setSearchParams, jaAbriu])
 
-  const registros = useMemo(() => {
-    let rs = lista.data || []
-    for (const [campo, valor] of Object.entries(filtros)) {
-      if (valor) rs = rs.filter((r) => r[campo] === valor)
-    }
-    if (busca.trim()) {
-      const t = busca.toLowerCase()
-      rs = rs.filter((r) =>
-        config.busca.some((c) =>
-          String(r[c] ?? '')
-            .toLowerCase()
-            .includes(t),
-        ),
-      )
-    }
-    return rs
-  }, [lista.data, filtros, busca, config])
+  const remover = useMutation({
+    mutationFn: async (id: string) => {
+      await pb.collection(config.colecao).delete(id)
+    },
+    onSuccess: () => {
+      toast.success('Registro apagado.')
+      qc.invalidateQueries({ queryKey: ['modulo'] })
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  })
 
-  const opcoesFiltro = useMemo(() => {
-    const mapa: Record<string, string[]> = {}
-    for (const f of config.filtros) {
-      mapa[f] = config.campos.find((c) => c.nome === f)?.opcoes || []
-    }
-    return mapa
-  }, [config])
+  const abrirNovo = () => setModal({ aberto: true, registro: null })
+  const abrirEdicao = (r: Any) => setModal({ aberto: true, registro: r })
+  const fechar = () => setModal({ aberto: false, registro: null })
 
-  const rotuloColuna = (col: string) => {
-    const campo = config.campos.find((c) => c.nome === col)
-    return campo?.rotulo || col
+  // Em Materiais, abrir um registro cai no Painel de Revisão — não no
+  // formulário de 25 campos. O formulário fica atrás de "Editar".
+  const [editandoNoPainel, setEditandoNoPainel] = useState(false)
+
+  const abrirRegistro = (r: Any) => {
+    setEditandoNoPainel(false)
+    setModal({ aberto: true, registro: r })
   }
 
-  const temFiltrosAtivos = busca.trim() !== '' || Object.values(filtros).some(Boolean)
-
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 lg:px-8">
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">{config.titulo}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{config.subtitulo}</p>
+          <h1 className="text-xl font-semibold">{config.titulo}</h1>
+          <p className="text-sm text-neutral-600">{config.subtitulo}</p>
         </div>
-        <Badge variant="outline" className="border-neutral-300 text-neutral-600">
-          {lista.data?.length ?? 0} registro(s)
-        </Badge>
-      </header>
+        <Button onClick={abrirNovo}>
+          <Plus className="mr-2 h-4 w-4" /> Novo
+        </Button>
+      </div>
 
-      <Card className="border-neutral-200 shadow-sm">
-        <CardHeader className="pb-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[220px] flex-1">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400"
-                aria-hidden
-              />
-              <Input
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-                placeholder="Buscar…"
-                className="pl-9"
-                aria-label="Buscar registros"
-              />
-            </div>
-
-            {config.filtros.map((f) => {
-              const campo = config.campos.find((c) => c.nome === f)
-              return (
-                <Select
-                  key={f}
-                  value={filtros[f] || 'todos'}
-                  onValueChange={(valor) =>
-                    setFiltros((atual) => ({ ...atual, [f]: valor === 'todos' ? '' : valor }))
-                  }
-                >
-                  <SelectTrigger
-                    className="w-[170px]"
-                    aria-label={`Filtrar por ${rotuloColuna(f)}`}
-                  >
-                    <SelectValue placeholder={rotuloColuna(f)} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="todos">Todos — {rotuloColuna(f)}</SelectItem>
-                    {(opcoesFiltro[f] || []).map((op) => (
-                      <SelectItem key={op} value={op}>
-                        {campo?.opcoesRotulo?.[op] ?? op}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )
-            })}
-
-            {temFiltrosAtivos && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setBusca('')
-                  setFiltros({})
-                }}
-              >
-                Limpar
-              </Button>
-            )}
-            <Button
-              onClick={() => {
-                setEditando(null)
-                setModo('edicao')
-                setAberto(true)
-              }}
-              className="ml-auto bg-red-600 text-white hover:bg-red-700"
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-neutral-400" />
+          <Input
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Buscar…"
+            className="w-64 pl-8"
+          />
+        </div>
+        {config.filtros.map((f) => {
+          const campo = config.campos.find((c) => c.nome === f)
+          if (!campo || campo.tipo !== 'select' || !campo.opcoes) return null
+          return (
+            <Select
+              key={f}
+              value={filtros[f] || ''}
+              onValueChange={(valor) =>
+                setFiltros((atual) => ({ ...atual, [f]: valor === '__todos__' ? '' : valor }))
+              }
             >
-              <Plus className="mr-1.5 h-4 w-4" aria-hidden />
-              Novo
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent>
+              <SelectTrigger className="w-44">
+                <SelectValue placeholder={campo.rotulo} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__todos__">Todos</SelectItem>
+                {campo.opcoes.map((op) => (
+                  <SelectItem key={op} value={op}>
+                    {campo.opcoesRotulo?.[op] ?? op}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )
+        })}
+      </div>
+
+      <Card>
+        <CardContent className="p-0">
           {lista.isLoading ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">Carregando…</p>
+            <div className="p-6 text-sm text-neutral-500">Carregando…</div>
           ) : lista.isError ? (
-            <div
-              role="alert"
-              className="my-8 rounded-lg border border-red-300 bg-red-50 p-5 text-sm text-red-800"
-            >
-              <p className="font-semibold">Não foi possível ler “{config.titulo}”.</p>
-              <p className="mt-1">
-                A consulta falhou — isto <strong>não</strong> significa que não há registros. Os
-                dados podem existir e a leitura estar quebrada.
-              </p>
-              <p className="mt-2 break-words rounded bg-white/70 p-2 font-mono text-xs">
-                {getErrorMessage(lista.error)}
-              </p>
-              <Button variant="outline" size="sm" className="mt-3" onClick={() => lista.refetch()}>
-                Tentar de novo
-              </Button>
+            <div className="p-6 text-sm text-red-700">
+              Não foi possível ler "{config.colecao}". {getErrorMessage(lista.error)}
             </div>
-          ) : !registros.length ? (
-            <div className="py-14 text-center">
-              <p className="text-sm font-medium text-neutral-700">Nenhum registro ainda</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {temFiltrosAtivos
-                  ? 'Nada corresponde aos filtros ativos — limpe a busca ou os filtros.'
-                  : 'Crie o primeiro registro com o botão “Novo” acima.'}
-              </p>
+          ) : !lista.data?.length ? (
+            <div className="p-6 text-sm text-neutral-500">
+              Nenhum registro. Use "Novo" para criar o primeiro.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow className="hover:bg-transparent">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {config.colunas.map((col) => {
+                    const campo = config.campos.find((c) => c.nome === col)
+                    return <TableHead key={col}>{campo?.rotulo ?? col}</TableHead>
+                  })}
+                  <TableHead className="w-24 text-right">Ações</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {lista.data.map((r) => (
+                  <TableRow key={r.id}>
                     {config.colunas.map((col) => (
-                      <TableHead key={col} className="whitespace-nowrap">
-                        {rotuloColuna(col)}
-                      </TableHead>
+                      <TableCell key={col} className="align-top">
+                        <ValorCelula config={config} col={col} registro={r} />
+                      </TableCell>
                     ))}
-                    <TableHead className="w-12">
-                      <span className="sr-only">Ações</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {registros.map((r) => (
-                    <TableRow key={r.id} className="odd:bg-red-50/40">
-                      {config.colunas.map((col) => (
-                        <TableCell key={col} className="text-sm">
-                          <ValorCelula config={config} col={col} registro={r} />
-                        </TableCell>
-                      ))}
-                      <TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1">
                         <Button
-                          variant="outline"
                           size="sm"
-                          className="border-red-600 text-red-600 hover:bg-red-50 hover:text-red-700"
+                          variant="ghost"
+                          onClick={() =>
+                            config.colecao === 'publications' ? abrirRegistro(r) : abrirEdicao(r)
+                          }
+                        >
+                          {config.colecao === 'publications' ? 'Abrir' : 'Editar'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-red-700 hover:text-red-800"
                           onClick={() => {
-                            setEditando(r)
-                            setModo(temFluxoDeAprovacao(config.colecao) ? 'revisao' : 'edicao')
-                            setAberto(true)
+                            if (confirm('Apagar este registro?')) remover.mutate(r.id)
                           }}
                         >
-                          <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden />
-                          Abrir
+                          Apagar
                         </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           )}
         </CardContent>
       </Card>
 
-      {aberto && modo === 'revisao' && editando ? (
-        <PainelRevisao
-          publicacao={editando}
-          onFechar={() => {
-            setAberto(false)
-            setEditando(null)
-          }}
-          onEditar={() => setModo('edicao')}
-          onAtualizado={() => lista.refetch()}
-        />
-      ) : null}
-
-      <Dialog
-        open={aberto && modo === 'edicao'}
-        onOpenChange={(o) => {
-          setAberto(o)
-          if (!o) setEditando(null)
-        }}
-      >
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+      <Dialog open={modal.aberto} onOpenChange={(aberto) => !aberto && fechar()}>
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
-              {editando
-                ? `Editar ${config.titulo.toLowerCase()}`
-                : `Novo registro — ${config.titulo}`}
+              {modal.registro
+                ? String(modal.registro[config.campoTitulo] || 'Registro')
+                : 'Novo registro'}
             </DialogTitle>
-            <DialogDescription>
-              {editando
-                ? 'Altere os campos e salve para atualizar o registro.'
-                : 'Preencha os campos para criar o registro.'}
-            </DialogDescription>
+            <DialogDescription>{config.titulo}</DialogDescription>
           </DialogHeader>
-          <FormRegistro
-            key={editando?.id ?? 'novo'}
-            config={config}
-            registro={editando}
-            onFechar={() => {
-              setAberto(false)
-              setEditando(null)
-            }}
-          />
+
+          {modal.registro && config.colecao === 'publications' && !editandoNoPainel ? (
+            <PainelRevisao
+              registro={modal.registro}
+              onFechar={fechar}
+              onEditar={() => setEditandoNoPainel(true)}
+            />
+          ) : (
+            <FormRegistro config={config} registro={modal.registro} onFechar={fechar} />
+          )}
         </DialogContent>
       </Dialog>
     </div>
   )
 }
 
-/**
- * Coleções com fluxo de aprovação: abrem no painel de decisão, não no
- * formulário de campos. Hoje só `publications` — é onde o Maestro aprova e
- * publica. As outras continuam abrindo no formulário normal.
- */
-const temFluxoDeAprovacao = (colecao: string) => colecao === 'publications'
-
-/** Ponto de entrada: valida a chave contra MODULOS antes de montar os hooks. */
 export default function ModuloPage({ chave }: { chave: string }) {
   const config = MODULOS[chave]
   if (!config) return <ConfigFaltando chave={chave} />
