@@ -90,15 +90,18 @@ onRecordCreateRequest(
       }
 
       const TIPOS = ['text', 'heading', 'image', 'quote', 'cta', 'video']
+      // ESPELHO do `entity_media.license_type` do Core (DDL de 07/12).
+      // Antes aqui havia `licensed`, `press_kit` e `courtesy` — invenção minha,
+      // removida — e FALTAVA `guest_consent`, que é o consentimento de guest.
+      // O Gossip apontou em 08/12: um guest que assinou consentimento não
+      // conseguia ter foto no corpo do artigo. Corrigido.
       const LICENCAS = [
-        'figaro_commercial',
-        'licensed',
-        'press_kit',
-        'courtesy',
+        'copyright',
         'CC_BY',
         'CC_BY_SA',
         'CC0',
-        'copyright',
+        'figaro_commercial',
+        'guest_consent',
       ]
 
       for (let i = 0; i < valor.length; i++) {
@@ -170,7 +173,9 @@ onRecordCreateRequest(
                 '. CC-BY-NC e CC-BY-ND são proibidas (a Figaro comercializa).',
             )
           }
-          const cc = b.license === 'CC_BY' || b.license === 'CC_BY_SA' || b.license === 'CC0'
+          // CC0 NÃO exige fotógrafo: no Core o crédito de domínio público é
+          // recomendado, não condição (CHECK entity_media_cc_photographer_chk).
+          const cc = b.license === 'CC_BY' || b.license === 'CC_BY_SA'
           if (cc && (!b.photographer || String(b.photographer).trim() === '')) {
             throw new BadRequestError(
               'body_blocks[' +
@@ -267,15 +272,18 @@ onRecordUpdateRequest(
       }
 
       const TIPOS = ['text', 'heading', 'image', 'quote', 'cta', 'video']
+      // ESPELHO do `entity_media.license_type` do Core (DDL de 07/12).
+      // Antes aqui havia `licensed`, `press_kit` e `courtesy` — invenção minha,
+      // removida — e FALTAVA `guest_consent`, que é o consentimento de guest.
+      // O Gossip apontou em 08/12: um guest que assinou consentimento não
+      // conseguia ter foto no corpo do artigo. Corrigido.
       const LICENCAS = [
-        'figaro_commercial',
-        'licensed',
-        'press_kit',
-        'courtesy',
+        'copyright',
         'CC_BY',
         'CC_BY_SA',
         'CC0',
-        'copyright',
+        'figaro_commercial',
+        'guest_consent',
       ]
 
       for (let i = 0; i < valor.length; i++) {
@@ -347,7 +355,9 @@ onRecordUpdateRequest(
                 '. CC-BY-NC e CC-BY-ND são proibidas (a Figaro comercializa).',
             )
           }
-          const cc = b.license === 'CC_BY' || b.license === 'CC_BY_SA' || b.license === 'CC0'
+          // CC0 NÃO exige fotógrafo: no Core o crédito de domínio público é
+          // recomendado, não condição (CHECK entity_media_cc_photographer_chk).
+          const cc = b.license === 'CC_BY' || b.license === 'CC_BY_SA'
           if (cc && (!b.photographer || String(b.photographer).trim() === '')) {
             throw new BadRequestError(
               'body_blocks[' +
