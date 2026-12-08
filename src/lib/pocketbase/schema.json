@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-08T15:34:57.649Z",
+  "generatedAt": "2026-12-08T15:38:27.280Z",
   "collections": [
     {
       "name": "users",
@@ -394,7 +394,8 @@
             "rascunho",
             "aprovado",
             "publicado",
-            "descartado"
+            "descartado",
+            "agendado"
           ]
         },
         {
@@ -1312,7 +1313,8 @@
             "em teste",
             "pronto Core",
             "publicado",
-            "arquivado"
+            "arquivado",
+            "agendado"
           ]
         },
         {
@@ -1475,6 +1477,25 @@
           "required": false,
           "system": false,
           "collectionRef": "post_formats"
+        },
+        {
+          "name": "cover_image",
+          "type": "file",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "author_ref",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "authors"
+        },
+        {
+          "name": "is_hero",
+          "type": "bool",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -3352,6 +3373,195 @@
         {
           "name": "last_checked_at",
           "type": "date",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "ctas",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "cta_key",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "subtitle",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "kind",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "marketplace",
+            "concierge",
+            "affiliate",
+            "bottega",
+            "external"
+          ]
+        },
+        {
+          "name": "url",
+          "type": "url",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "price",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "currency",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "BRL",
+            "EUR",
+            "USD",
+            "GBP"
+          ]
+        },
+        {
+          "name": "image_url",
+          "type": "url",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asset",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "assets"
+        },
+        {
+          "name": "link_target",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "link_targets"
+        },
+        {
+          "name": "locale",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "pt-BR",
+            "en",
+            "it",
+            "es",
+            "fr",
+            "de"
+          ]
+        },
+        {
+          "name": "active",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "sort_order",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "authors",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.role = 'admin'",
+        "update": "@request.auth.role = 'admin'",
+        "delete": "@request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "author_key",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "display_name",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "bio",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "avatar_url",
+          "type": "url",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "kind",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "humano",
+            "ia",
+            "marca"
+          ]
+        },
+        {
+          "name": "user",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "active",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "sort_order",
+          "type": "number",
           "required": false,
           "system": false
         }
