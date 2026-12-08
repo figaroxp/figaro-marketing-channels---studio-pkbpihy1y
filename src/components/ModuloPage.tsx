@@ -182,13 +182,18 @@ function FormRegistro({
   const [valores, setValores] = useState<Any>(() => {
     const inicial: Any = {}
     for (const c of config.campos) {
+      // Um campo `select` obrigatório que abre vazio bloqueia a gravação com
+      // erro genérico — foi assim que a criação de Matéria falhou no teste de
+      // 08/12 mesmo com título e slug preenchidos. Obrigatório abre no PRIMEIRO
+      // valor válido; o resto abre vazio.
+      const primeiraOpcao = c.obrigatorio && c.tipo === 'select' ? (c.opcoes?.[0] ?? '') : ''
       inicial[c.nome] =
         registro?.[c.nome] ??
         (c.tipo === 'multi' || c.tipo === 'categorias_multi' || c.tipo === 'relacao_multi'
           ? []
           : c.tipo === 'bool'
             ? false
-            : '')
+            : primeiraOpcao)
     }
     return inicial
   })
