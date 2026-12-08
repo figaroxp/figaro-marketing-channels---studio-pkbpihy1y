@@ -26,27 +26,43 @@ import {
   Network,
   Layers,
   Ticket,
+  Sparkles,
+  Link2,
+  UserPen,
+  MousePointerClick,
 } from 'lucide-react'
 
 // Ordem do menu segue o fluxo de trabalho:
-//   ideia (Peças) → catálogo (Experiências/Ofertas) → execução por canal
+//   ideia (Peças) → catálogo (Experiências/Ofertas/Links) → execução por canal
 //   (Materiais) → eixos (Canais, Taxonomia) → registro (Decisões) → editorial
-//   (Pautas, Artigos, Traduções, Auditoria, Mídias) → apoio.
+//   (Pautas, Matérias, Traduções, Auditoria, Mídias) → apoio.
 //
 // EXPERIÊNCIAS vem antes de OFERTAS de propósito: uma oferta é sempre ligada
 // a uma experiência, mas uma experiência não precisa ter oferta (modelo do
 // Daniel, 06/12/2026 — igual ao Core).
+//
+// 08/12/2026 — o que mudou e por quê:
+//   · "Artigos" virou "Matérias": o Core não tem blog, tem matéria de portal
+//     jornalístico (correção do Daniel). A rota continua /artigos para não
+//     quebrar link salvo, mas o nome que se lê é Matérias.
+//   · entraram CTAs, Autores, Formatos e Links — as três últimas são os
+//     catálogos; sem elas, o campo aparece no formulário e ninguém sabe de
+//     onde vem o valor.
 const itens = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/pecas', label: 'Peças', icon: Layers },
   { to: '/experiencias', label: 'Experiências', icon: Ticket },
   { to: '/ofertas', label: 'Ofertas', icon: Tag },
+  { to: '/links', label: 'Links', icon: Link2 },
   { to: '/materiais', label: 'Materiais', icon: Send },
   { to: '/canais', label: 'Canais', icon: Radio },
   { to: '/categorias', label: 'Taxonomia', icon: Network },
   { to: '/decisoes', label: 'Decisões', icon: Gavel },
   { to: '/pautas', label: 'Pautas', icon: Lightbulb },
-  { to: '/artigos', label: 'Artigos', icon: FileText },
+  { to: '/artigos', label: 'Matérias', icon: FileText },
+  { to: '/ctas', label: 'CTAs', icon: MousePointerClick },
+  { to: '/autores', label: 'Autores', icon: UserPen },
+  { to: '/formatos', label: 'Formatos de publicação', icon: Sparkles },
   { to: '/traducoes', label: 'Traduções', icon: Languages },
   { to: '/auditoria-seo', label: 'Auditoria SEO', icon: SearchCheck },
   { to: '/midias', label: 'Mídias', icon: Image },

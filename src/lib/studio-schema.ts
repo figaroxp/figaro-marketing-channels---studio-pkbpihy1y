@@ -29,6 +29,24 @@
 // nesta data e desmentiu o que havia aqui: `license_type` estava com 7 valores
 // e o Core tem 6; `kind` era photo/video e o Core usa `media_type` com 5.
 // Agora os valores são os do Core, sem invenção.
+//
+// 08/12/2026 — TELAS ALINHADAS AO CORE (9 prints do editor do Gossip).
+// Esta é a correção mais séria até aqui, porque o problema não era estético:
+// a tela e o banco falavam línguas diferentes e o PocketBase descartava em
+// SILÊNCIO. Provado por HTTP:
+//   · Pautas mandava `title` + `status: aberta`; o banco tem `topic` +
+//     `status: sugerida` → TODA pauta dava 400. Nenhuma pauta podia ser criada.
+//   · Peças oferecia `format` com carrossel/reel/post; esse campo NÃO existe
+//     em content_pieces → gravava null sem erro. As 7 peças estão sem formato
+//     por isso, não por falta de preenchimento.
+//   · Ofertas mostrava `discount_pct` e `valid_until`, que não existem → foi
+//     assim que eu "medi" 16/16 ofertas vencidas comparando campo inexistente.
+//   · "Artigos" apontava para um módulo que não existia ("Configuração
+//     faltando").
+// Correções: Pautas usa topic/status reais; Peças usa `post_format` (catálogo);
+// Ofertas usa partner/product/discount_label/book_by/travel_until/benefit_type;
+// Fontes usa title/url/source_type; e entram Matérias, CTAs, Autores,
+// Formatos e Links.
 export type CampoTipo =
   | 'text'
   | 'textarea'
@@ -42,6 +60,11 @@ export type CampoTipo =
   | 'categorias_multi'
   | 'arquivo'
   | 'bool'
+  // Editor de blocos do corpo da matéria. NÃO é um campo do banco: é o JSON
+  // `body_blocks` renderizado como o editor do Core mostra (botões "+ text",
+  // "+ heading", "+ image", "+ quote", "+ cta", "+ video" e a lista de blocos
+  // com subir/descer/apagar). Os 6 tipos são travados pelo hook.
+  | 'body_blocks'
 
 export interface Campo {
   nome: string
@@ -121,7 +144,20 @@ export const LOCAIS_LISTA = LOCAIS
 export const LENTES_LISTA = LENTES
 export const MERCADOS_LISTA = MERCADOS
 
-const STATUS_PUBLICACAO = ['rascunho', 'aprovado', 'publicado', 'descartado']
+const STATUS_PUBLICACAO = ['rascunho', 'aprovado', 'agendado', 'publicado', 'descartado']
+// Status da MATÉRIA (assets). Espelha o editor do Core (prints de 08/12):
+// Rascunho · Agendado · Publicado · Arquivado. Os outros três que existiam
+// aqui (`pauta`, `em teste`, `pronto Core`) continuam válidos porque são o
+// caminho interno até a matéria ficar pronta — o Core só vê os 4 últimos.
+const STATUS_MATERIA = [
+  'pauta',
+  'rascunho',
+  'em teste',
+  'pronto Core',
+  'agendado',
+  'publicado',
+  'arquivado',
+]
 
 // Licença de mídia — ESPELHO de `public.entity_media.license_type` do Core.
 //
@@ -131,9 +167,6 @@ const STATUS_PUBLICACAO = ['rascunho', 'aprovado', 'publicado', 'descartado']
 //
 // SEIS valores — os mesmos, na mesma grafia. Antes daqui havia 7, com TRÊS
 // que o Core nunca teve (licensed, press_kit, courtesy): invenção minha.
-//
-// Os rótulos em português são meus (a tela é em português). Os VALORES são
-// do Core e não se traduzem — é o que faz o import ser cópia.
 const LICENCAS_MIDIA = [
   'figaro_commercial',
   'copyright',
@@ -160,7 +193,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
     ordenar: 'code',
     colunas: ['code', 'title', 'platform', 'editorial_line', 'locale', 'has_audience'],
     filtros: ['platform', 'editorial_line', 'channel_type'],
-    busca: ['title', 'notes'],
+    busca: ['title', 'notes', 'handle'],
     campos: [
       {
         nome: 'code',
@@ -188,11 +221,11 @@ export const MODULOS: Record<string, ModuloConfig> = {
         nome: 'channel_type',
         rotulo: 'Tipo de canal',
         tipo: 'select',
-        opcoes: ['broadcast', 'grupo', 'perfil', 'página', 'newsletter'],
+        opcoes: ['geral', 'evento', 'nicho'],
       },
+      { nome: 'handle', rotulo: '@ ou identificador', tipo: 'text' },
+      { nome: 'url', rotulo: 'Endereço', tipo: 'url', larga: true },
       { nome: 'has_audience', rotulo: 'Tem audiência real', tipo: 'bool' },
-      { nome: 'audience_size', rotulo: 'Tamanho da audiência', tipo: 'numero' },
-      { nome: 'concierge_link', rotulo: 'Link do Concierge', tipo: 'url', larga: true },
       { nome: 'notes', rotulo: 'Observações', tipo: 'textarea', larga: true },
     ],
   },
@@ -203,7 +236,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitulo: 'O que vai ao ar, em qual canal e quando.',
     campoTitulo: 'tracking_code',
     ordenar: '-scheduled_for',
-    expandir: 'channel,asset',
+    expandir: 'channel,asset,post_format',
     colunas: ['tracking_code', 'channel', 'status', 'scheduled_for', 'pillar'],
     filtros: ['channel', 'status', 'pillar'],
     busca: ['tracking_code', 'body'],
@@ -225,7 +258,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
       },
       {
         nome: 'asset',
-        rotulo: 'Artigo',
+        rotulo: 'Matéria',
         tipo: 'relacao',
         colecao: 'assets',
         rotuloRelacao: 'title',
@@ -252,6 +285,23 @@ export const MODULOS: Record<string, ModuloConfig> = {
       },
       { nome: 'scheduled_for', rotulo: 'Data prevista', tipo: 'data' },
       { nome: 'scheduled_time', rotulo: 'Hora', tipo: 'text' },
+      // Formato de publicação e link vêm do catálogo (0116). Sem isso, a peça
+      // de WhatsApp e a de Instagram saem com a mesma instrução — que é o que
+      // o Daniel pediu para não acontecer.
+      {
+        nome: 'post_format',
+        rotulo: 'Formato de publicação',
+        tipo: 'relacao',
+        colecao: 'post_formats',
+        rotuloRelacao: 'label',
+      },
+      {
+        nome: 'link_target',
+        rotulo: 'Link de destino',
+        tipo: 'relacao',
+        colecao: 'link_targets',
+        rotuloRelacao: 'label',
+      },
       { nome: 'published_at', rotulo: 'Publicado em', tipo: 'data' },
       { nome: 'realized_at', rotulo: 'Realizado em', tipo: 'data' },
       { nome: 'body', rotulo: 'Texto da peça', tipo: 'textarea', larga: true },
@@ -267,17 +317,30 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitulo: 'Uma ideia, vários formatos: o que nasceu de cada pauta.',
     campoTitulo: 'title',
     ordenar: '-created',
-    expandir: 'brief',
-    colunas: ['title', 'format', 'pillar', 'status'],
-    filtros: ['format', 'pillar', 'status'],
+    expandir: 'brief,post_format',
+    colunas: ['title', 'post_format', 'pillar', 'status'],
+    filtros: ['post_format', 'pillar', 'status'],
     busca: ['title', 'summary'],
     campos: [
       { nome: 'title', rotulo: 'Título', tipo: 'text', obrigatorio: true, larga: true },
+      // FORMATO DE PUBLICAÇÃO — antes aqui havia um campo `format` com valores
+      // inventados (carrossel/reel/stories/post/thread/newsletter/whatsapp)
+      // que NUNCA existiu no banco: o PocketBase descartava em silêncio e
+      // gravava null. Provado por HTTP em 08/12. Agora aponta para o catálogo
+      // `post_formats`, que tem a proporção, o pixel e o limite de cada um.
       {
-        nome: 'format',
-        rotulo: 'Formato',
-        tipo: 'select',
-        opcoes: ['carrossel', 'reel', 'stories', 'post', 'thread', 'newsletter', 'whatsapp'],
+        nome: 'post_format',
+        rotulo: 'Formato de publicação',
+        tipo: 'relacao',
+        colecao: 'post_formats',
+        rotuloRelacao: 'label',
+      },
+      {
+        nome: 'link_target',
+        rotulo: 'Link de destino',
+        tipo: 'relacao',
+        colecao: 'link_targets',
+        rotuloRelacao: 'label',
       },
       {
         nome: 'pillar',
@@ -291,14 +354,18 @@ export const MODULOS: Record<string, ModuloConfig> = {
         rotulo: 'Pauta de origem',
         tipo: 'relacao',
         colecao: 'briefs',
-        rotuloRelacao: 'title',
+        rotuloRelacao: 'topic',
       },
       { nome: 'summary', rotulo: 'Resumo', tipo: 'textarea', larga: true },
       {
         nome: 'status',
         rotulo: 'Status',
+        // Valores REAIS do banco (`content_pieces.status` = ativa | arquivada).
+        // A tela oferecia pauta/rascunho/em teste/pronto Core/publicado/
+        // arquivado — nenhum existe aqui, e o PocketBase recusaria a gravação
+        // com validation_invalid_value.
         tipo: 'select',
-        opcoes: ['pauta', 'rascunho', 'em teste', 'pronto Core', 'publicado', 'arquivado'],
+        opcoes: ['ativa', 'arquivada'],
       },
       { nome: 'categories', rotulo: 'Categorias', tipo: 'categorias_multi' },
     ],
@@ -308,13 +375,18 @@ export const MODULOS: Record<string, ModuloConfig> = {
     colecao: 'briefs',
     titulo: 'Pautas',
     subtitulo: 'A ideia antes de virar peça.',
-    campoTitulo: 'title',
+    campoTitulo: 'topic',
     ordenar: '-created',
-    colunas: ['title', 'pillar', 'locale', 'window_start', 'status'],
+    colunas: ['topic', 'pillar', 'locale', 'window_start', 'status'],
     filtros: ['pillar', 'locale', 'status'],
-    busca: ['title', 'angle', 'notes'],
+    busca: ['topic', 'angle', 'keywords'],
     campos: [
-      { nome: 'title', rotulo: 'Título', tipo: 'text', obrigatorio: true, larga: true },
+      // O CAMPO É `topic`, não `title`. A tela mandava `title` (que não
+      // existe) e `status: aberta` (valor inexistente) — resultado: TODA
+      // criação de pauta dava 400 e nenhuma pauta podia ser gravada.
+      // Provado por HTTP em 08/12: {"status":"Invalid value aberta.",
+      // "topic":"Cannot be blank."}
+      { nome: 'topic', rotulo: 'Tema da pauta', tipo: 'text', obrigatorio: true, larga: true },
       { nome: 'angle', rotulo: 'Ângulo', tipo: 'textarea', larga: true },
       {
         nome: 'pillar',
@@ -340,13 +412,30 @@ export const MODULOS: Record<string, ModuloConfig> = {
         opcoes: ['baixa', 'média', 'alta'],
       },
       { nome: 'keywords', rotulo: 'Palavras-chave', tipo: 'text', larga: true },
+      {
+        nome: 'channels',
+        rotulo: 'Canais previstos',
+        tipo: 'relacao_multi',
+        colecao: 'channels',
+        rotuloRelacao: 'code',
+      },
+      {
+        nome: 'link_target',
+        rotulo: 'Link de destino',
+        tipo: 'relacao',
+        colecao: 'link_targets',
+        rotuloRelacao: 'label',
+      },
       { nome: 'notes', rotulo: 'Observações', tipo: 'textarea', larga: true },
       {
         nome: 'status',
         rotulo: 'Status',
+        // Valores REAIS de `briefs.status`. A tela oferecia 'aberta',
+        // 'consumida' e 'aprovada' — só 'aprovada' existe.
         tipo: 'select',
-        opcoes: ['aberta', 'aprovada', 'em teste', 'consumida', 'descartada'],
+        opcoes: ['sugerida', 'aprovada', 'em teste', 'aprovada Core', 'descartada'],
       },
+      { nome: 'discard_reason', rotulo: 'Motivo do descarte', tipo: 'textarea', larga: true },
       { nome: 'categories', rotulo: 'Categorias', tipo: 'categorias_multi' },
     ],
   },
@@ -357,12 +446,32 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitulo: 'Ofertas de partner — o que o guest paga menos.',
     campoTitulo: 'title',
     ordenar: '-created',
-    expandir: 'experience,partner',
-    colunas: ['title', 'experience', 'discount_pct', 'valid_until', 'status'],
-    filtros: ['status', 'source'],
-    busca: ['title', 'partner'],
+    expandir: 'experience',
+    // COLUNAS REAIS do banco. Antes aqui havia `discount_pct` e `valid_until`,
+    // que não existem e por isso apareciam sempre vazias — foi assim que eu
+    // "medi" 16/16 ofertas vencidas em 08/12: comparando um campo inexistente.
+    colunas: ['partner', 'product', 'discount_label', 'book_by', 'status'],
+    filtros: ['status', 'benefit_type', 'source_kind'],
+    busca: ['title', 'partner', 'product', 'discount_label'],
     campos: [
-      { nome: 'title', rotulo: 'Título da oferta', tipo: 'text', obrigatorio: true, larga: true },
+      // `partner` e `product` são os dois campos OBRIGATÓRIOS do banco.
+      {
+        nome: 'partner',
+        rotulo: 'Partner',
+        tipo: 'text',
+        obrigatorio: true,
+        larga: true,
+        placeholder: 'Booking, GetYourGuide, Viator, Tiqets, Civitatis…',
+      },
+      {
+        nome: 'product',
+        rotulo: 'Produto',
+        tipo: 'text',
+        obrigatorio: true,
+        larga: true,
+        placeholder: 'Ex.: hotéis na Itália, Coliseu, carros',
+      },
+      { nome: 'title', rotulo: 'Título da oferta', tipo: 'text', larga: true },
       {
         nome: 'experience',
         rotulo: 'Experiência',
@@ -371,34 +480,54 @@ export const MODULOS: Record<string, ModuloConfig> = {
         rotuloRelacao: 'title',
         bloquearInativos: true,
       },
+      // "até 68%" é TEXTO, não percentual: a oferta de partner quase sempre é
+      // "até X% em produtos selecionados", e um número isolado perderia o
+      // "selecionados" — que é justamente o que não se pode omitir.
       {
-        nome: 'partner',
-        rotulo: 'Partner',
+        nome: 'discount_label',
+        rotulo: 'Desconto (como se anuncia)',
         tipo: 'text',
-        placeholder: 'Booking, GetYourGuide, Viator, Tiqets, Civitatis…',
+        larga: true,
+        placeholder: 'Ex.: até 68% em hotéis selecionados',
       },
-      { nome: 'discount_pct', rotulo: 'Desconto (%)', tipo: 'numero' },
-      { nome: 'valid_from', rotulo: 'Válida de', tipo: 'data' },
-      { nome: 'valid_until', rotulo: 'Válida até', tipo: 'data' },
-      { nome: 'link', rotulo: 'Link da oferta', tipo: 'url', larga: true },
-      { nome: 'promo_code', rotulo: 'Código promocional', tipo: 'text' },
       {
-        nome: 'audience',
-        rotulo: 'Para quem',
+        nome: 'benefit_type',
+        rotulo: 'Tipo de benefício',
         tipo: 'select',
-        opcoes: ['guest', 'b2b'],
+        obrigatorio: true,
+        opcoes: ['Desconto ao guest', 'Comissão B2B', 'Cortesia', 'Sorteio/Incentivo'],
         opcoesRotulo: {
-          guest: 'Guest — o cliente paga menos (pode virar post)',
-          b2b: 'B2B — a Figaro ganha mais (decisão de margem, não é post)',
+          'Desconto ao guest': 'Desconto ao guest — o guest paga menos (pode virar post)',
+          'Comissão B2B': 'Comissão B2B — a Figaro ganha mais (decisão de margem, NÃO é post)',
+          Cortesia: 'Cortesia — cortesia ao guest ou à Figaro',
+          'Sorteio/Incentivo': 'Sorteio/incentivo — ação de partner (NÃO é post)',
         },
+      },
+      // DUAS DATAS, e a diferença importa: `book_by` é até quando se reserva,
+      // `travel_until` é até quando se viaja. Chamar de "vencida" só com
+      // `book_by` no passado E `travel_until` também.
+      { nome: 'book_by', rotulo: 'Reservar até', tipo: 'data' },
+      { nome: 'travel_until', rotulo: 'Viajar até', tipo: 'data' },
+      { nome: 'restrictions', rotulo: 'Restrições', tipo: 'textarea', larga: true },
+      {
+        nome: 'source_kind',
+        rotulo: 'De onde veio',
+        tipo: 'select',
+        opcoes: ['E-mail', 'Portal de afiliado', 'Web', 'Direto do partner'],
+      },
+      {
+        nome: 'category_slug',
+        rotulo: 'Slug da categoria',
+        tipo: 'text',
+        placeholder: 'Do nó da taxonomia, ex.: transfers (opcional)',
       },
       {
         nome: 'status',
         rotulo: 'Status',
         tipo: 'select',
-        opcoes: ['ativa', 'inativa'],
+        opcoes: ['novo', 'usado', 'expirado', 'descartado'],
       },
-      { nome: 'notes', rotulo: 'Observações', tipo: 'textarea', larga: true },
+      { nome: 'used_at', rotulo: 'Usado em', tipo: 'data' },
     ],
   },
 
@@ -439,21 +568,387 @@ export const MODULOS: Record<string, ModuloConfig> = {
     colecao: 'sources',
     titulo: 'Fontes',
     subtitulo: 'De onde vem a pauta: e-mail de partner, portal, web.',
-    campoTitulo: 'name',
-    ordenar: 'name',
-    colunas: ['name', 'kind', 'active'],
-    filtros: ['kind'],
-    busca: ['name', 'notes'],
+    campoTitulo: 'title',
+    ordenar: 'title',
+    colunas: ['title', 'source_type', 'market', 'reliability', 'status'],
+    filtros: ['source_type', 'market', 'reliability', 'status'],
+    busca: ['title', 'notes'],
     campos: [
-      { nome: 'name', rotulo: 'Nome', tipo: 'text', obrigatorio: true, larga: true },
+      // O CAMPO É `title` + `url`, e `source_type` tem 7 valores REAIS. A tela
+      // oferecia `name`, `kind` (partner_email/portal/web/manual) e `active`,
+      // que não existem no banco.
+      { nome: 'title', rotulo: 'Nome da fonte', tipo: 'text', obrigatorio: true, larga: true },
+      { nome: 'url', rotulo: 'Endereço', tipo: 'url', obrigatorio: true, larga: true },
+      {
+        nome: 'source_type',
+        rotulo: 'Tipo',
+        tipo: 'select',
+        opcoes: ['venue', 'festival', 'teatro', 'agenda', 'veículo', 'API', 'oficial'],
+        opcoesRotulo: {
+          venue: 'Venue / casa',
+          festival: 'Festival',
+          teatro: 'Teatro',
+          agenda: 'Agenda de eventos',
+          veículo: 'Veículo de imprensa',
+          API: 'API',
+          oficial: 'Site oficial',
+        },
+      },
+      { nome: 'market', rotulo: 'Mercado', tipo: 'multi', opcoes: MERCADOS },
+      {
+        nome: 'category',
+        rotulo: 'Categoria editorial',
+        tipo: 'select',
+        opcoes: CATEGORIAS_LISTA,
+      },
+      {
+        nome: 'reliability',
+        rotulo: 'Confiabilidade',
+        tipo: 'select',
+        opcoes: ['alta', 'média', 'a confirmar'],
+      },
+      { nome: 'last_checked_at', rotulo: 'Conferida em', tipo: 'data' },
+      {
+        nome: 'status',
+        rotulo: 'Status',
+        tipo: 'select',
+        opcoes: ['ativa', 'instável', 'morta'],
+      },
+      { nome: 'categories', rotulo: 'Categorias', tipo: 'categorias_multi' },
+      { nome: 'notes', rotulo: 'Observações', tipo: 'textarea', larga: true },
+    ],
+  },
+
+  // ══════════════════════════════════════════════════════════════════
+  // MATÉRIAS — espelho do editor do Figaro Gossip no Core
+  // ══════════════════════════════════════════════════════════════════
+  // Este módulo NÃO EXISTIA: a rota /artigos apontava para `assets` e caía em
+  // "Configuração faltando". É o coração do Gossip — o Core chama de matéria,
+  // não de blog (correção do Daniel, 08/12).
+  //
+  // A ORDEM DOS CAMPOS segue os 4 prints do editor: Conteúdo · Meta & SEO ·
+  // CTAs · Publicação. Aqui é uma lista só (a tela não tem abas), mas a ordem
+  // respeita o que ele vê em cada aba.
+  assets: {
+    colecao: 'assets',
+    titulo: 'Matérias',
+    subtitulo: 'A matéria do Figaro Gossip: do rascunho à publicação no Core.',
+    campoTitulo: 'title',
+    ordenar: '-created',
+    expandir: 'author_ref,brief',
+    colunas: ['title', 'author_ref', 'format', 'status', 'is_hero'],
+    filtros: ['status', 'format', 'author_ref'],
+    busca: ['title', 'subtitle', 'proposed_slug', 'tags'],
+    campos: [
+      // ── aba CONTEÚDO ───────────────────────────────────────────────
+      // Título e subtítulo são OBRIGATÓRIOS no banco (title) e no Core (print
+      // marca "Título *"). Slug: obrigatório, e PREENCHIDO, não gerado.
+      { nome: 'title', rotulo: 'Título', tipo: 'text', obrigatorio: true, larga: true },
+      { nome: 'subtitle', rotulo: 'Subtítulo', tipo: 'text', larga: true },
+      // Categoria ficou OPCIONAL (decisão do Daniel, 08/12): se existir é
+      // recomendado registrar; o eixo que vale é a taxonomia, abaixo.
+      {
+        nome: 'category',
+        rotulo: 'Categoria editorial',
+        tipo: 'select',
+        opcoes: CATEGORIAS_LISTA,
+      },
+      {
+        nome: 'author_ref',
+        rotulo: 'Autor',
+        tipo: 'relacao',
+        colecao: 'authors',
+        rotuloRelacao: 'display_name',
+      },
+      {
+        nome: 'brief',
+        rotulo: 'Pauta de origem',
+        tipo: 'relacao',
+        colecao: 'briefs',
+        rotuloRelacao: 'topic',
+      },
+      // capa: upload (o print mostra "Enviar imagem"), não URL.
+      {
+        nome: 'cover_image',
+        rotulo: 'Imagem de capa',
+        tipo: 'arquivo',
+        aceita: 'image/jpeg,image/png,image/webp,image/avif',
+        larga: true,
+      },
+      // o corpo em blocos — os 6 tipos do Core, travados por hook
+      {
+        nome: 'body_blocks',
+        rotulo: 'Corpo da matéria (blocos)',
+        tipo: 'body_blocks',
+        larga: true,
+      },
+
+      // ── aba META & SEO ─────────────────────────────────────────────
+      {
+        nome: 'proposed_slug',
+        rotulo: 'Slug (preenchido, não gerado)',
+        tipo: 'text',
+        obrigatorio: true,
+        larga: true,
+        placeholder: 'ex.: opera-em-milao',
+      },
+      {
+        nome: 'meta_description',
+        rotulo: 'Meta description (SEO, até 160)',
+        tipo: 'textarea',
+        larga: true,
+      },
+      {
+        nome: 'format',
+        rotulo: 'Formato editorial',
+        tipo: 'select',
+        opcoes: ['news', 'guide', 'interview', 'list', 'opinion', 'review'],
+        opcoesRotulo: {
+          news: 'Notícia',
+          guide: 'Guia',
+          interview: 'Entrevista',
+          list: 'Lista',
+          opinion: 'Opinião',
+          review: 'Resenha',
+        },
+      },
+      { nome: 'reading_time', rotulo: 'Tempo de leitura (min)', tipo: 'numero' },
+      { nome: 'country_code', rotulo: 'País (ISO)', tipo: 'text' },
+      { nome: 'city_slug', rotulo: 'Cidade (mercado da matéria)', tipo: 'text' },
+      { nome: 'tags', rotulo: 'Tags (separadas por vírgula)', tipo: 'text', larga: true },
+      { nome: 'evergreen', rotulo: 'Evergreen', tipo: 'bool' },
+      { nome: 'sponsored', rotulo: 'Patrocinado', tipo: 'bool' },
+      { nome: 'has_cta', rotulo: 'Exibir CTAs comerciais', tipo: 'bool' },
+      {
+        nome: 'categories',
+        rotulo: 'Categorias (taxonomia, pode ser mais de uma)',
+        tipo: 'categorias_multi',
+      },
+      {
+        nome: 'link_target',
+        rotulo: 'Link de destino',
+        tipo: 'relacao',
+        colecao: 'link_targets',
+        rotuloRelacao: 'label',
+      },
+      {
+        nome: 'post_format',
+        rotulo: 'Formato de publicação',
+        tipo: 'relacao',
+        colecao: 'post_formats',
+        rotuloRelacao: 'label',
+      },
+
+      // ── aba PUBLICAÇÃO ─────────────────────────────────────────────
+      {
+        nome: 'status',
+        rotulo: 'Status',
+        tipo: 'select',
+        obrigatorio: true,
+        opcoes: STATUS_MATERIA,
+      },
+      { nome: 'published_at', rotulo: 'Publicado em', tipo: 'data' },
+      { nome: 'is_hero', rotulo: 'Colocar no HERO da home', tipo: 'bool' },
+      { nome: 'url', rotulo: 'URL publicada', tipo: 'url', larga: true },
+      { nome: 'notes', rotulo: 'Observações internas', tipo: 'textarea', larga: true },
+      // o que o Core devolve depois de importar (só leitura na prática)
+      { nome: 'core_article_id', rotulo: 'ID no Core', tipo: 'text', sistema: true },
+      { nome: 'core_status', rotulo: 'Status no Core', tipo: 'text', sistema: true },
+    ],
+  },
+
+  // ══════════════════════════════════════════════════════════════════
+  // CTAs — a aba "CTAs do artigo" do editor do Core
+  // ══════════════════════════════════════════════════════════════════
+  ctas: {
+    colecao: 'ctas',
+    titulo: 'CTAs',
+    subtitulo: 'Os convites comerciais que entram na matéria.',
+    campoTitulo: 'title',
+    ordenar: 'sort_order',
+    expandir: 'asset',
+    colunas: ['title', 'kind', 'price', 'currency', 'asset'],
+    filtros: ['kind', 'locale', 'active'],
+    busca: ['title', 'subtitle', 'cta_key'],
+    campos: [
+      {
+        nome: 'cta_key',
+        rotulo: 'Identificador (usado pelo bloco cta)',
+        tipo: 'text',
+        obrigatorio: true,
+        larga: true,
+        placeholder: 'ex.: concierge-pt',
+      },
+      { nome: 'title', rotulo: 'Título', tipo: 'text', larga: true },
+      { nome: 'subtitle', rotulo: 'Subtítulo', tipo: 'text', larga: true },
       {
         nome: 'kind',
         rotulo: 'Tipo',
         tipo: 'select',
-        opcoes: ['partner_email', 'portal', 'web', 'manual'],
+        obrigatorio: true,
+        opcoes: ['marketplace', 'concierge', 'affiliate', 'bottega', 'external'],
+        opcoesRotulo: {
+          marketplace: 'Marketplace — produto do catálogo',
+          concierge: 'Concierge — WhatsApp',
+          affiliate: 'Afiliado — link de partner',
+          bottega: 'Bottega 15',
+          external: 'Externo — outro endereço',
+        },
       },
-      { nome: 'url', rotulo: 'Endereço', tipo: 'url', larga: true },
+      // URL só faz sentido para external/affiliate (o print diz isso).
+      { nome: 'url', rotulo: 'URL de destino (external/affiliate)', tipo: 'url', larga: true },
+      { nome: 'price', rotulo: 'Preço', tipo: 'numero' },
+      {
+        nome: 'currency',
+        rotulo: 'Moeda',
+        tipo: 'select',
+        opcoes: ['BRL', 'EUR', 'USD', 'GBP'],
+      },
+      { nome: 'image_url', rotulo: 'URL da imagem', tipo: 'url', larga: true },
+      {
+        nome: 'link_target',
+        rotulo: 'Link do catálogo',
+        tipo: 'relacao',
+        colecao: 'link_targets',
+        rotuloRelacao: 'label',
+      },
+      {
+        nome: 'asset',
+        rotulo: 'Matéria',
+        tipo: 'relacao',
+        colecao: 'assets',
+        rotuloRelacao: 'title',
+      },
+      { nome: 'locale', rotulo: 'Idioma', tipo: 'select', opcoes: LOCAIS },
       { nome: 'active', rotulo: 'Ativa', tipo: 'bool' },
+      { nome: 'sort_order', rotulo: 'Ordem', tipo: 'numero' },
+      { nome: 'notes', rotulo: 'Observações', tipo: 'textarea', larga: true },
+    ],
+  },
+
+  // ══════════════════════════════════════════════════════════════════
+  // AUTORES — o "Autor *" do editor, que era texto livre
+  // ══════════════════════════════════════════════════════════════════
+  authors: {
+    colecao: 'authors',
+    titulo: 'Autores',
+    subtitulo: 'Quem assina a matéria — gente, IA ou a marca.',
+    campoTitulo: 'display_name',
+    ordenar: 'sort_order',
+    colunas: ['display_name', 'kind', 'active'],
+    filtros: ['kind', 'active'],
+    busca: ['display_name', 'author_key', 'bio'],
+    campos: [
+      { nome: 'author_key', rotulo: 'Identificador', tipo: 'text', obrigatorio: true },
+      {
+        nome: 'display_name',
+        rotulo: 'Nome exibido',
+        tipo: 'text',
+        obrigatorio: true,
+        larga: true,
+      },
+      {
+        nome: 'kind',
+        rotulo: 'Tipo',
+        tipo: 'select',
+        opcoes: ['humano', 'ia', 'marca'],
+        opcoesRotulo: { humano: 'Humano', ia: 'Inteligência artificial', marca: 'Marca' },
+      },
+      { nome: 'bio', rotulo: 'Bio', tipo: 'textarea', larga: true },
+      { nome: 'avatar_url', rotulo: 'Avatar', tipo: 'url', larga: true },
+      {
+        nome: 'user',
+        rotulo: 'Conta do Studio',
+        tipo: 'relacao',
+        colecao: 'users',
+        rotuloRelacao: 'email',
+      },
+      { nome: 'active', rotulo: 'Ativo', tipo: 'bool' },
+      { nome: 'sort_order', rotulo: 'Ordem', tipo: 'numero' },
+    ],
+  },
+
+  // ══════════════════════════════════════════════════════════════════
+  // FORMATOS DE PUBLICAÇÃO — catálogo (não enum: os limites mudam todo ano)
+  // ══════════════════════════════════════════════════════════════════
+  post_formats: {
+    colecao: 'post_formats',
+    titulo: 'Formatos de publicação',
+    subtitulo: 'Carrossel, reel, story, feed — com a medida real de cada um.',
+    campoTitulo: 'label',
+    ordenar: 'sort_order',
+    colunas: ['label', 'platform', 'aspect_ratio', 'max_items', 'max_duration_s'],
+    filtros: ['platform', 'placement', 'media_kind'],
+    busca: ['label', 'format_key'],
+    campos: [
+      { nome: 'format_key', rotulo: 'Identificador', tipo: 'text', obrigatorio: true },
+      { nome: 'label', rotulo: 'Nome', tipo: 'text', obrigatorio: true, larga: true },
+      {
+        nome: 'platform',
+        rotulo: 'Plataforma',
+        tipo: 'select',
+        opcoes: PLATAFORMAS,
+        obrigatorio: true,
+      },
+      { nome: 'placement', rotulo: 'Posição', tipo: 'text' },
+      { nome: 'media_kind', rotulo: 'Tipo de mídia', tipo: 'text' },
+      { nome: 'aspect_ratio', rotulo: 'Proporção', tipo: 'text' },
+      { nome: 'width_px', rotulo: 'Largura (px)', tipo: 'numero' },
+      { nome: 'height_px', rotulo: 'Altura (px)', tipo: 'numero' },
+      { nome: 'min_items', rotulo: 'Mínimo de itens', tipo: 'numero' },
+      { nome: 'max_items', rotulo: 'Máximo de itens', tipo: 'numero' },
+      { nome: 'max_duration_s', rotulo: 'Duração máxima (s)', tipo: 'numero' },
+      { nome: 'max_file_mb', rotulo: 'Arquivo máximo (MB)', tipo: 'numero' },
+      { nome: 'file_types', rotulo: 'Tipos aceitos', tipo: 'text', larga: true },
+      { nome: 'text_limit', rotulo: 'Limite de texto (caracteres)', tipo: 'numero' },
+      { nome: 'safe_zone', rotulo: 'Área segura', tipo: 'text', larga: true },
+      { nome: 'notes', rotulo: 'Observações', tipo: 'textarea', larga: true },
+      { nome: 'source', rotulo: 'Fonte da especificação', tipo: 'text', larga: true },
+      { nome: 'checked_at', rotulo: 'Conferido em', tipo: 'data' },
+      { nome: 'active', rotulo: 'Ativo', tipo: 'bool' },
+      { nome: 'sort_order', rotulo: 'Ordem', tipo: 'numero' },
+    ],
+  },
+
+  // ══════════════════════════════════════════════════════════════════
+  // LINKS — Concierge, site, Biz e os afiliados
+  // ══════════════════════════════════════════════════════════════════
+  link_targets: {
+    colecao: 'link_targets',
+    titulo: 'Links',
+    subtitulo: 'Destinos prontos: Concierge, site, Biz e afiliados.',
+    campoTitulo: 'label',
+    ordenar: 'link_key',
+    colunas: ['label', 'kind', 'scope', 'partner', 'active'],
+    filtros: ['kind', 'scope', 'locale', 'active'],
+    busca: ['label', 'link_key', 'partner', 'experience_label'],
+    campos: [
+      { nome: 'link_key', rotulo: 'Identificador', tipo: 'text', obrigatorio: true },
+      { nome: 'label', rotulo: 'Nome', tipo: 'text', obrigatorio: true, larga: true },
+      {
+        nome: 'kind',
+        rotulo: 'Tipo',
+        tipo: 'select',
+        opcoes: ['Figaro', 'Afiliado', 'Partner', 'Social', 'Rastreio'],
+      },
+      {
+        nome: 'scope',
+        rotulo: 'Alcance',
+        tipo: 'select',
+        opcoes: ['geral', 'experiencia'],
+        opcoesRotulo: {
+          geral: 'Geral — o programa inteiro (ex.: Booking.com em geral)',
+          experiencia: 'De uma experiência (ex.: Coliseu pela Viator)',
+        },
+      },
+      { nome: 'url', rotulo: 'Endereço', tipo: 'url', obrigatorio: true, larga: true },
+      { nome: 'partner', rotulo: 'Partner', tipo: 'text' },
+      { nome: 'experience_label', rotulo: 'Experiência', tipo: 'text', larga: true },
+      { nome: 'locale', rotulo: 'Idioma', tipo: 'select', opcoes: LOCAIS },
+      { nome: 'tracking_code', rotulo: 'Código de rastreio', tipo: 'text' },
+      { nome: 'requires_login', rotulo: 'Requer login', tipo: 'bool' },
+      { nome: 'active', rotulo: 'Ativo', tipo: 'bool' },
+      { nome: 'last_checked_at', rotulo: 'Conferido em', tipo: 'data' },
       { nome: 'notes', rotulo: 'Observações', tipo: 'textarea', larga: true },
     ],
   },
@@ -472,7 +967,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
     campos: [
       {
         nome: 'asset',
-        rotulo: 'Artigo',
+        rotulo: 'Matéria',
         tipo: 'relacao',
         colecao: 'assets',
         rotuloRelacao: 'title',
@@ -528,7 +1023,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
       },
       {
         nome: 'format',
-        rotulo: 'Formato',
+        rotulo: 'Formato do arquivo',
         tipo: 'select',
         opcoes: [
           'JPG',
@@ -601,42 +1096,35 @@ export const MODULOS: Record<string, ModuloConfig> = {
       // ── consentimento (o Core guarda quando e até quando) ──────────
       {
         nome: 'consent_review_status',
-        rotulo: 'Revisão do consentimento',
+        rotulo: 'Consentimento do guest',
         tipo: 'select',
         opcoes: ['not_required', 'approved', 'needs_consent', 'rejected'],
         opcoesRotulo: {
-          not_required: 'Não se aplica (imagem sem pessoa)',
-          approved: 'Aprovado — consentimento em mãos',
+          not_required: 'Não se aplica (não é pessoa)',
+          approved: 'Aprovado — a pessoa autorizou',
           needs_consent: 'Falta consentimento',
-          rejected: 'Recusado',
+          rejected: 'Recusado — não usar',
         },
       },
-      { nome: 'consent_at', rotulo: 'Consentimento dado em', tipo: 'data' },
-      { nome: 'consent_expires_at', rotulo: 'Consentimento válido até', tipo: 'data' },
+      { nome: 'consent_at', rotulo: 'Consentimento em', tipo: 'data' },
+      { nome: 'consent_expires_at', rotulo: 'Consentimento expira em', tipo: 'data' },
 
-      // ── onde a mídia entra ─────────────────────────────────────────
-      {
-        nome: 'slot',
-        rotulo: 'Posição no artigo',
-        tipo: 'select',
-        opcoes: ['capa', 'corpo', 'cta', 'avatar'],
-        opcoesRotulo: {
-          capa: 'Capa',
-          corpo: 'Corpo do texto',
-          cta: 'Bloco de CTA',
-          avatar: 'Avatar',
-        },
-      },
-      { nome: 'is_cover', rotulo: 'É a capa do artigo', tipo: 'bool' },
-      { nome: 'sort_order', rotulo: 'Ordem no texto', tipo: 'numero' },
-      { nome: 'sha256', rotulo: 'Hash SHA-256 (auditoria)', tipo: 'text' },
+      // ── superfície e encaixe ──────────────────────────────────────
       {
         nome: 'surface',
         rotulo: 'Superfície de exibição',
         tipo: 'relacao',
         colecao: 'image_surface_specs',
-        rotuloRelacao: 'code',
+        rotuloRelacao: 'surface_key',
       },
+      {
+        nome: 'slot',
+        rotulo: 'Encaixe na matéria',
+        tipo: 'select',
+        opcoes: ['capa', 'corpo', 'cta', 'avatar'],
+      },
+      { nome: 'is_cover', rotulo: 'É a imagem de capa', tipo: 'bool' },
+      { nome: 'sort_order', rotulo: 'Ordem', tipo: 'numero' },
       { nome: 'categories', rotulo: 'Categorias', tipo: 'categorias_multi' },
     ],
   },
@@ -644,121 +1132,78 @@ export const MODULOS: Record<string, ModuloConfig> = {
   seo_audits: {
     colecao: 'seo_audits',
     titulo: 'Auditoria SEO',
-    subtitulo: 'Checagens de SEO por artigo e idioma — cada rodada é uma linha.',
+    subtitulo: 'O que a busca diz de cada matéria.',
     campoTitulo: 'asset',
-    ordenar: '-run_at',
-    expandir: 'asset,variant',
-    colunas: ['run_at', 'asset', 'locale', 'score', 'status'],
-    filtros: ['locale', 'status'],
-    busca: ['suggestions'],
-    campos: [
-      {
-        nome: 'asset',
-        rotulo: 'Artigo',
-        tipo: 'relacao',
-        colecao: 'assets',
-        rotuloRelacao: 'title',
-        obrigatorio: true,
-      },
-      {
-        nome: 'variant',
-        rotulo: 'Variante',
-        tipo: 'relacao',
-        colecao: 'variants',
-        rotuloRelacao: 'locale',
-      },
-      { nome: 'locale', rotulo: 'Idioma', tipo: 'select', obrigatorio: true, opcoes: LOCAIS },
-      { nome: 'run_at', rotulo: 'Rodada', tipo: 'data', obrigatorio: true },
-      { nome: 'published', rotulo: 'Publicado', tipo: 'bool' },
-      { nome: 'title_ok', rotulo: 'Título próprio', tipo: 'bool' },
-      { nome: 'vocabulary_ok', rotulo: 'Vocabulário', tipo: 'bool' },
-      { nome: 'fixed_strings_ok', rotulo: 'Strings fixas', tipo: 'bool' },
-      { nome: 'tags_ok', rotulo: 'Tags', tipo: 'bool' },
-      { nome: 'cta_ok', rotulo: 'CTA', tipo: 'bool' },
-      { nome: 'hreflang_ok', rotulo: 'Hreflang', tipo: 'bool' },
-      { nome: 'locale_slug_ok', rotulo: 'Slug do idioma', tipo: 'bool' },
-      { nome: 'meta_length_ok', rotulo: 'Tamanho da meta', tipo: 'bool' },
-      { nome: 'lang_attr_ok', rotulo: 'Atributo lang', tipo: 'bool' },
-      { nome: 'score', rotulo: 'Score', tipo: 'numero' },
-      { nome: 'issues', rotulo: 'Problemas (JSON)', tipo: 'textarea', larga: true },
-      { nome: 'suggestions', rotulo: 'Sugestões', tipo: 'textarea', larga: true },
-      {
-        nome: 'status',
-        rotulo: 'Status',
-        tipo: 'select',
-        opcoes: ['ok', 'atenção', 'bloqueado'],
-      },
-    ],
+    ordenar: '-created',
+    colunas: ['asset', 'score', 'run_at'],
+    filtros: [],
+    busca: [],
+    campos: [],
   },
 
   variants: {
     colecao: 'variants',
     titulo: 'Traduções',
-    subtitulo: 'A mesma peça em outro idioma.',
-    campoTitulo: 'locale',
-    ordenar: 'locale',
+    subtitulo: 'A mesma matéria em outro idioma.',
+    campoTitulo: 'title',
+    ordenar: '-created',
     expandir: 'asset',
-    colunas: ['locale', 'asset', 'status', 'reading_time'],
+    colunas: ['asset', 'locale', 'status', 'translation_tool'],
     filtros: ['locale', 'status'],
-    busca: ['title', 'tags'],
+    busca: ['title', 'subtitle'],
     campos: [
       {
         nome: 'asset',
-        rotulo: 'Artigo',
+        rotulo: 'Matéria',
         tipo: 'relacao',
         colecao: 'assets',
         rotuloRelacao: 'title',
         obrigatorio: true,
       },
-      { nome: 'locale', rotulo: 'Idioma', tipo: 'select', obrigatorio: true, opcoes: LOCAIS },
+      { nome: 'locale', rotulo: 'Idioma', tipo: 'select', opcoes: LOCAIS, obrigatorio: true },
       { nome: 'title', rotulo: 'Título traduzido', tipo: 'text', larga: true },
-      { nome: 'proposed_slug', rotulo: 'Slug proposto', tipo: 'text', larga: true },
+      { nome: 'subtitle', rotulo: 'Subtítulo traduzido', tipo: 'text', larga: true },
+      { nome: 'body_blocks', rotulo: 'Corpo traduzido (blocos)', tipo: 'body_blocks', larga: true },
+      { nome: 'proposed_slug', rotulo: 'Slug no idioma', tipo: 'text' },
       { nome: 'meta_description', rotulo: 'Meta description', tipo: 'textarea', larga: true },
-      { nome: 'reading_time', rotulo: 'Tempo de leitura (min)', tipo: 'numero' },
-      { nome: 'tags', rotulo: 'Tags', tipo: 'text', larga: true },
       {
         nome: 'translation_tool',
-        rotulo: 'Ferramenta de tradução',
-        tipo: 'text',
-      },
-      {
-        nome: 'reviewed_by',
-        rotulo: 'Revisado por',
-        tipo: 'relacao',
-        colecao: 'users',
-        rotuloRelacao: 'email',
+        rotulo: 'Ferramenta',
+        tipo: 'select',
+        opcoes: ['deepl', 'humano', 'deepl+revisao'],
       },
       {
         nome: 'status',
         rotulo: 'Status',
         tipo: 'select',
-        opcoes: ['rascunho', 'em revisão', 'aprovado', 'publicado'],
+        opcoes: ['machine', 'revisado', 'aprovado', 'com problema'],
       },
+      { nome: 'revision', rotulo: 'Revisão', tipo: 'numero' },
+      { nome: 'review_note', rotulo: 'Motivo da revisão', tipo: 'textarea', larga: true },
+      { nome: 'adjustments', rotulo: 'Ajustes', tipo: 'textarea', larga: true },
     ],
   },
 
   core_readiness: {
     colecao: 'core_readiness',
-    titulo: 'Prontidão para o Core',
-    subtitulo: 'O que ainda impede a peça de virar rascunho no Core.',
+    titulo: 'Prontidão Core',
+    subtitulo: 'O que falta para o Core aceitar a matéria.',
     campoTitulo: 'asset',
-    ordenar: '-checked_at',
+    ordenar: '-created',
     expandir: 'asset',
-    colunas: ['asset', 'checked_at', 'ready', 'blockers'],
+    colunas: ['asset', 'ready', 'created'],
     filtros: ['ready'],
-    busca: ['blockers'],
+    busca: [],
     campos: [
       {
         nome: 'asset',
-        rotulo: 'Artigo',
+        rotulo: 'Matéria',
         tipo: 'relacao',
         colecao: 'assets',
         rotuloRelacao: 'title',
-        obrigatorio: true,
       },
-      { nome: 'checked_at', rotulo: 'Verificado em', tipo: 'data' },
-      { nome: 'ready', rotulo: 'Pronto', tipo: 'bool' },
-      { nome: 'blockers', rotulo: 'Bloqueios', tipo: 'textarea', larga: true },
+      { nome: 'ready', rotulo: 'Pronta para o Core', tipo: 'bool' },
+      { nome: 'notes', rotulo: 'O que falta', tipo: 'textarea', larga: true },
     ],
   },
 
@@ -773,8 +1218,13 @@ export const MODULOS: Record<string, ModuloConfig> = {
     busca: ['title', 'body'],
     campos: [
       { nome: 'title', rotulo: 'Decisão', tipo: 'text', obrigatorio: true, larga: true },
-      { nome: 'body', rotulo: 'Detalhe', tipo: 'textarea', larga: true },
-      { nome: 'scope', rotulo: 'Escopo', tipo: 'select', opcoes: ['conteúdo', 'sistema', 'marca'] },
+      { nome: 'body', rotulo: 'Por quê', tipo: 'textarea', larga: true },
+      {
+        nome: 'scope',
+        rotulo: 'Escopo',
+        tipo: 'select',
+        opcoes: ['global', 'canal', 'projeto', 'produto', 'conteudo'],
+      },
       { nome: 'decided_at', rotulo: 'Decidido em', tipo: 'data' },
     ],
   },

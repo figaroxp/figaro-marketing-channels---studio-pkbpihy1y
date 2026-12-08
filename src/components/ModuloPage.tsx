@@ -7,6 +7,7 @@ import pb from '@/lib/pocketbase/client'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { MODULOS, type Campo, type ModuloConfig } from '@/lib/studio-schema'
 import { CategoriasSelect } from '@/components/CategoriasSelect'
+import { BlocosEditor, type Bloco } from '@/components/BlocosEditor'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -257,6 +258,14 @@ function FormRegistro({
       if (temArquivo) {
         for (const chave of Object.keys(payload)) {
           const valor = payload[chave]
+          // `body_blocks` é uma LISTA DE OBJETOS. Com FormData, `String(objeto)`
+          // vira "[object Object]" e o corpo da matéria chega vazio ao banco —
+          // e como o upload da capa força FormData, isso aconteceria sempre que
+          // houvesse capa. Vai como JSON numa chave só.
+          if (chave === 'body_blocks') {
+            form.append(chave, JSON.stringify(valor ?? []))
+            continue
+          }
           if (Array.isArray(valor)) valor.forEach((x) => form.append(chave + '[]', String(x)))
           else if (valor !== null && valor !== undefined) form.append(chave, String(valor))
         }
@@ -387,6 +396,9 @@ function FormRegistro({
                 </div>
               ) : c.tipo === 'categorias_multi' ? (
                 <CategoriasSelect value={(v as string[]) || []} onChange={set} />
+              ) : c.tipo === 'body_blocks' ? (
+                // editor dos 6 tipos de bloco do Core (contrato de 06/12).
+                <BlocosEditor valor={(v as Bloco[]) || []} onChange={set} />
               ) : c.tipo === 'relacao' ? (
                 <Select value={(v as string) || undefined} onValueChange={set}>
                   <SelectTrigger id={id} className="w-full">

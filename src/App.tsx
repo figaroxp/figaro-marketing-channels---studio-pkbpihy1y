@@ -29,6 +29,10 @@ import Pecas from './pages/Pecas'
 import Experiencias from './pages/Experiencias'
 import Ofertas from './pages/Ofertas'
 import Categorias from './pages/Categorias'
+import Ctas from './pages/Ctas'
+import Autores from './pages/Autores'
+import Formatos from './pages/Formatos'
+import Links from './pages/Links'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -93,6 +97,10 @@ function RotasStudio() {
         <Route path="/decisoes" element={<Decisoes />} />
         <Route path="/pautas" element={<Pautas />} />
         <Route path="/artigos" element={<Artigos />} />
+        <Route path="/ctas" element={<Ctas />} />
+        <Route path="/autores" element={<Autores />} />
+        <Route path="/formatos" element={<Formatos />} />
+        <Route path="/links" element={<Links />} />
         <Route path="/traducoes" element={<Traducoes />} />
         <Route path="/auditoria-seo" element={<AuditoriaSEO />} />
         <Route path="/midias" element={<Midias />} />
