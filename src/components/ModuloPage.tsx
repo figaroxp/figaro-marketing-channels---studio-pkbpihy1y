@@ -430,7 +430,7 @@ function FormRegistro({
                 // CategoriasSelect chama onChange(ids) com UM argumento. Passar
                 // `set` direto fazia o ARRAY virar o nome do campo e o valor
                 // undefined: o checkbox não marcava e a categoria nunca chegava
-                // ao banco (bug do modal de Fontes, 11/12). Empacotar com o nome.
+                // ao banco (bug do modal de Fontes). Empacotar com o nome.
                 <CategoriasSelect
                   value={(v as string[]) || []}
                   onChange={(ids) => set(c.nome, ids)}
