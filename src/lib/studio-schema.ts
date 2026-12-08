@@ -33,20 +33,23 @@
 // 08/12/2026 — TELAS ALINHADAS AO CORE (9 prints do editor do Gossip).
 // Esta é a correção mais séria até aqui, porque o problema não era estético:
 // a tela e o banco falavam línguas diferentes e o PocketBase descartava em
-// SILÊNCIO. Provado por HTTP:
+// SILÊNCIO. Provado por HTTP e abrindo as telas logado:
 //   · Pautas mandava `title` + `status: aberta`; o banco tem `topic` +
 //     `status: sugerida` → TODA pauta dava 400. Nenhuma pauta podia ser criada.
+//   · Peças apontava para o módulo `pieces`, que não existe (o real é
+//     `content_pieces`) → "Módulo não configurado". As 7 peças nunca apareceram.
 //   · Peças oferecia `format` com carrossel/reel/post; esse campo NÃO existe
-//     em content_pieces → gravava null sem erro. As 7 peças estão sem formato
-//     por isso, não por falta de preenchimento.
+//     em content_pieces → gravava null sem erro.
 //   · Ofertas mostrava `discount_pct` e `valid_until`, que não existem → foi
 //     assim que eu "medi" 16/16 ofertas vencidas comparando campo inexistente.
-//   · "Artigos" apontava para um módulo que não existia ("Configuração
-//     faltando").
-// Correções: Pautas usa topic/status reais; Peças usa `post_format` (catálogo);
-// Ofertas usa partner/product/discount_label/book_by/travel_until/benefit_type;
-// Fontes usa title/url/source_type; e entram Matérias, CTAs, Autores,
-// Formatos e Links.
+//   · Fontes usava `name`/`kind`/`active`, que não existem.
+//   · "Artigos" apontava para módulo inexistente ("Configuração faltando").
+//   · `body_blocks` ia como string vazia e o hook recusava com
+//     "precisa ser uma lista de blocos" — a matéria não gravava de jeito nenhum.
+// Correções: campos reais em cada tela, `post_format`/`link_target` do catálogo,
+// editor de blocos de verdade, select obrigatório abrindo no primeiro valor, e
+// a mensagem de erro passou a mostrar o detalhe do PocketBase em vez de
+// "Something went wrong."
 export type CampoTipo =
   | 'text'
   | 'textarea'
@@ -317,7 +320,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitulo: 'Uma ideia, vários formatos: o que nasceu de cada pauta.',
     campoTitulo: 'title',
     ordenar: '-created',
-    expandir: 'brief,post_format',
+    expandir: 'brief',
     colunas: ['title', 'post_format', 'pillar', 'status'],
     filtros: ['post_format', 'pillar', 'status'],
     busca: ['title', 'summary'],
@@ -620,16 +623,8 @@ export const MODULOS: Record<string, ModuloConfig> = {
     ],
   },
 
-  // ══════════════════════════════════════════════════════════════════
-  // MATÉRIAS — espelho do editor do Figaro Gossip no Core
-  // ══════════════════════════════════════════════════════════════════
-  // Este módulo NÃO EXISTIA: a rota /artigos apontava para `assets` e caía em
-  // "Configuração faltando". É o coração do Gossip — o Core chama de matéria,
-  // não de blog (correção do Daniel, 08/12).
-  //
-  // A ORDEM DOS CAMPOS segue os 4 prints do editor: Conteúdo · Meta & SEO ·
-  // CTAs · Publicação. Aqui é uma lista só (a tela não tem abas), mas a ordem
-  // respeita o que ele vê em cada aba.
+  // MATÉRIAS — espelho do editor do Figaro Gossip no Core (prints de 08/12).
+  // Não existia: /artigos caía em "Configuração faltando".
   assets: {
     colecao: 'assets',
     titulo: 'Matérias',
@@ -641,19 +636,11 @@ export const MODULOS: Record<string, ModuloConfig> = {
     filtros: ['status', 'format', 'author_ref'],
     busca: ['title', 'subtitle', 'proposed_slug', 'tags'],
     campos: [
-      // ── aba CONTEÚDO ───────────────────────────────────────────────
-      // Título e subtítulo são OBRIGATÓRIOS no banco (title) e no Core (print
-      // marca "Título *"). Slug: obrigatório, e PREENCHIDO, não gerado.
       { nome: 'title', rotulo: 'Título', tipo: 'text', obrigatorio: true, larga: true },
       { nome: 'subtitle', rotulo: 'Subtítulo', tipo: 'text', larga: true },
-      // Categoria ficou OPCIONAL (decisão do Daniel, 08/12): se existir é
-      // recomendado registrar; o eixo que vale é a taxonomia, abaixo.
-      {
-        nome: 'category',
-        rotulo: 'Categoria editorial',
-        tipo: 'select',
-        opcoes: CATEGORIAS_LISTA,
-      },
+      // Categoria OPCIONAL (Daniel, 08/12): se existir é recomendada; o eixo
+      // que vale é a taxonomia, que aceita mais de uma (crossmarket).
+      { nome: 'category', rotulo: 'Categoria editorial', tipo: 'select', opcoes: CATEGORIAS_LISTA },
       {
         nome: 'author_ref',
         rotulo: 'Autor',
@@ -668,7 +655,6 @@ export const MODULOS: Record<string, ModuloConfig> = {
         colecao: 'briefs',
         rotuloRelacao: 'topic',
       },
-      // capa: upload (o print mostra "Enviar imagem"), não URL.
       {
         nome: 'cover_image',
         rotulo: 'Imagem de capa',
@@ -676,15 +662,13 @@ export const MODULOS: Record<string, ModuloConfig> = {
         aceita: 'image/jpeg,image/png,image/webp,image/avif',
         larga: true,
       },
-      // o corpo em blocos — os 6 tipos do Core, travados por hook
       {
         nome: 'body_blocks',
         rotulo: 'Corpo da matéria (blocos)',
         tipo: 'body_blocks',
         larga: true,
       },
-
-      // ── aba META & SEO ─────────────────────────────────────────────
+      // Slug: PREENCHIDO, nunca gerado pelo Studio (Daniel, 08/12).
       {
         nome: 'proposed_slug',
         rotulo: 'Slug (preenchido, não gerado)',
@@ -739,8 +723,6 @@ export const MODULOS: Record<string, ModuloConfig> = {
         colecao: 'post_formats',
         rotuloRelacao: 'label',
       },
-
-      // ── aba PUBLICAÇÃO ─────────────────────────────────────────────
       {
         nome: 'status',
         rotulo: 'Status',
@@ -752,15 +734,13 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { nome: 'is_hero', rotulo: 'Colocar no HERO da home', tipo: 'bool' },
       { nome: 'url', rotulo: 'URL publicada', tipo: 'url', larga: true },
       { nome: 'notes', rotulo: 'Observações internas', tipo: 'textarea', larga: true },
-      // o que o Core devolve depois de importar (só leitura na prática)
       { nome: 'core_article_id', rotulo: 'ID no Core', tipo: 'text', sistema: true },
       { nome: 'core_status', rotulo: 'Status no Core', tipo: 'text', sistema: true },
     ],
   },
 
-  // ══════════════════════════════════════════════════════════════════
-  // CTAs — a aba "CTAs do artigo" do editor do Core
-  // ══════════════════════════════════════════════════════════════════
+  // CTAs — a aba "CTAs do artigo" do Core. O bloco `cta` do corpo aponta para
+  // `cta_key`, e antes não havia ONDE a CTA viver.
   ctas: {
     colecao: 'ctas',
     titulo: 'CTAs',
@@ -796,15 +776,10 @@ export const MODULOS: Record<string, ModuloConfig> = {
           external: 'Externo — outro endereço',
         },
       },
-      // URL só faz sentido para external/affiliate (o print diz isso).
+      // URL só faz sentido para external/affiliate (é o que o print diz).
       { nome: 'url', rotulo: 'URL de destino (external/affiliate)', tipo: 'url', larga: true },
       { nome: 'price', rotulo: 'Preço', tipo: 'numero' },
-      {
-        nome: 'currency',
-        rotulo: 'Moeda',
-        tipo: 'select',
-        opcoes: ['BRL', 'EUR', 'USD', 'GBP'],
-      },
+      { nome: 'currency', rotulo: 'Moeda', tipo: 'select', opcoes: ['BRL', 'EUR', 'USD', 'GBP'] },
       { nome: 'image_url', rotulo: 'URL da imagem', tipo: 'url', larga: true },
       {
         nome: 'link_target',
@@ -827,9 +802,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
     ],
   },
 
-  // ══════════════════════════════════════════════════════════════════
-  // AUTORES — o "Autor *" do editor, que era texto livre
-  // ══════════════════════════════════════════════════════════════════
+  // AUTORES — o "Autor *" do editor do Core era texto livre; hoje é lista.
   authors: {
     colecao: 'authors',
     titulo: 'Autores',
@@ -869,9 +842,8 @@ export const MODULOS: Record<string, ModuloConfig> = {
     ],
   },
 
-  // ══════════════════════════════════════════════════════════════════
-  // FORMATOS DE PUBLICAÇÃO — catálogo (não enum: os limites mudam todo ano)
-  // ══════════════════════════════════════════════════════════════════
+  // FORMATOS DE PUBLICAÇÃO — catálogo, não enum: os limites da Meta mudam
+  // todo ano e em catálogo muda-se a LINHA, não o schema.
   post_formats: {
     colecao: 'post_formats',
     titulo: 'Formatos de publicação',
@@ -911,9 +883,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
     ],
   },
 
-  // ══════════════════════════════════════════════════════════════════
-  // LINKS — Concierge, site, Biz e os afiliados
-  // ══════════════════════════════════════════════════════════════════
+  // LINKS — Concierge, site, Biz e os afiliados (gerais e por experiência).
   link_targets: {
     colecao: 'link_targets',
     titulo: 'Links',
@@ -987,10 +957,8 @@ export const MODULOS: Record<string, ModuloConfig> = {
         colecao: 'channels',
         rotuloRelacao: 'code',
       },
-
-      // ── tipo — espelho de `media_type` do Core ─────────────────────
-      // Valores do CHECK do Core: image · video · document · audio · embed.
-      // `photo` não existe lá; foto é `image`.
+      // tipo — espelho de `media_type` do Core (image · video · document ·
+      // audio · embed). `photo` não existe lá; foto é `image`.
       {
         nome: 'kind',
         rotulo: 'Tipo de mídia',
@@ -1005,8 +973,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
         },
         obrigatorio: true,
       },
-      // Foto: SEMPRE upload. Vídeo: upload OU link. O hook recusa o resto —
-      // é a regra "para fotos sempre upload sem URL".
+      // Foto: SEMPRE upload. Vídeo: upload OU link (regra do Daniel, 07/12).
       {
         nome: 'file',
         rotulo: 'Arquivo (foto obrigatória; vídeo opcional se houver link)',
@@ -1016,12 +983,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
         larga: true,
       },
       { nome: 'video_url', rotulo: 'Link do vídeo (só vídeo)', tipo: 'url', larga: true },
-      {
-        nome: 'embed_url',
-        rotulo: 'Link incorporado (YouTube, TikTok)',
-        tipo: 'url',
-        larga: true,
-      },
+      { nome: 'embed_url', rotulo: 'Link incorporado (YouTube, TikTok)', tipo: 'url', larga: true },
       {
         nome: 'format',
         rotulo: 'Formato do arquivo',
@@ -1050,8 +1012,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { nome: 'height', rotulo: 'Altura (px)', tipo: 'numero' },
       { nome: 'alt', rotulo: 'Texto alternativo', tipo: 'text', larga: true },
       { nome: 'caption', rotulo: 'Legenda', tipo: 'textarea', larga: true },
-
-      // ── DIREITOS DA IMAGEM — espelho do entity_media do Core ───────
+      // DIREITOS DA IMAGEM — espelho do entity_media do Core.
       {
         nome: 'license_type',
         rotulo: 'Origem / licença',
@@ -1093,24 +1054,35 @@ export const MODULOS: Record<string, ModuloConfig> = {
         tipo: 'bool',
       },
       { nome: 'ai_tool', rotulo: 'Ferramenta de IA (obrigatória se IA)', tipo: 'text' },
-
-      // ── consentimento (o Core guarda quando e até quando) ──────────
       {
         nome: 'consent_review_status',
-        rotulo: 'Consentimento do guest',
+        rotulo: 'Revisão do consentimento',
         tipo: 'select',
         opcoes: ['not_required', 'approved', 'needs_consent', 'rejected'],
         opcoesRotulo: {
-          not_required: 'Não se aplica (não é pessoa)',
-          approved: 'Aprovado — a pessoa autorizou',
+          not_required: 'Não se aplica (imagem sem pessoa)',
+          approved: 'Aprovado — consentimento em mãos',
           needs_consent: 'Falta consentimento',
-          rejected: 'Recusado — não usar',
+          rejected: 'Recusado',
         },
       },
-      { nome: 'consent_at', rotulo: 'Consentimento em', tipo: 'data' },
-      { nome: 'consent_expires_at', rotulo: 'Consentimento expira em', tipo: 'data' },
-
-      // ── superfície e encaixe ──────────────────────────────────────
+      { nome: 'consent_at', rotulo: 'Consentimento dado em', tipo: 'data' },
+      { nome: 'consent_expires_at', rotulo: 'Consentimento válido até', tipo: 'data' },
+      {
+        nome: 'slot',
+        rotulo: 'Posição na matéria',
+        tipo: 'select',
+        opcoes: ['capa', 'corpo', 'cta', 'avatar'],
+        opcoesRotulo: {
+          capa: 'Capa',
+          corpo: 'Corpo do texto',
+          cta: 'Bloco de CTA',
+          avatar: 'Avatar',
+        },
+      },
+      { nome: 'is_cover', rotulo: 'É a capa da matéria', tipo: 'bool' },
+      { nome: 'sort_order', rotulo: 'Ordem no texto', tipo: 'numero' },
+      { nome: 'sha256', rotulo: 'Hash SHA-256 (auditoria)', tipo: 'text' },
       {
         nome: 'surface',
         rotulo: 'Superfície de exibição',
@@ -1118,14 +1090,6 @@ export const MODULOS: Record<string, ModuloConfig> = {
         colecao: 'image_surface_specs',
         rotuloRelacao: 'surface_key',
       },
-      {
-        nome: 'slot',
-        rotulo: 'Encaixe na matéria',
-        tipo: 'select',
-        opcoes: ['capa', 'corpo', 'cta', 'avatar'],
-      },
-      { nome: 'is_cover', rotulo: 'É a imagem de capa', tipo: 'bool' },
-      { nome: 'sort_order', rotulo: 'Ordem', tipo: 'numero' },
       { nome: 'categories', rotulo: 'Categorias', tipo: 'categorias_multi' },
     ],
   },
@@ -1133,25 +1097,13 @@ export const MODULOS: Record<string, ModuloConfig> = {
   seo_audits: {
     colecao: 'seo_audits',
     titulo: 'Auditoria SEO',
-    subtitulo: 'O que a busca diz de cada matéria.',
+    subtitulo: 'Checagens de SEO por matéria e idioma — cada rodada é uma linha.',
     campoTitulo: 'asset',
-    ordenar: '-created',
-    colunas: ['asset', 'score', 'run_at'],
-    filtros: [],
-    busca: [],
-    campos: [],
-  },
-
-  variants: {
-    colecao: 'variants',
-    titulo: 'Traduções',
-    subtitulo: 'A mesma matéria em outro idioma.',
-    campoTitulo: 'title',
-    ordenar: '-created',
-    expandir: 'asset',
-    colunas: ['asset', 'locale', 'status', 'translation_tool'],
+    ordenar: '-run_at',
+    expandir: 'asset,variant',
+    colunas: ['run_at', 'asset', 'locale', 'score', 'status'],
     filtros: ['locale', 'status'],
-    busca: ['title', 'subtitle'],
+    busca: ['suggestions'],
     campos: [
       {
         nome: 'asset',
@@ -1161,18 +1113,73 @@ export const MODULOS: Record<string, ModuloConfig> = {
         rotuloRelacao: 'title',
         obrigatorio: true,
       },
-      { nome: 'locale', rotulo: 'Idioma', tipo: 'select', opcoes: LOCAIS, obrigatorio: true },
+      {
+        nome: 'variant',
+        rotulo: 'Variante',
+        tipo: 'relacao',
+        colecao: 'variants',
+        rotuloRelacao: 'locale',
+      },
+      { nome: 'locale', rotulo: 'Idioma', tipo: 'select', obrigatorio: true, opcoes: LOCAIS },
+      { nome: 'run_at', rotulo: 'Rodada', tipo: 'data', obrigatorio: true },
+      { nome: 'published', rotulo: 'Publicado', tipo: 'bool' },
+      { nome: 'title_ok', rotulo: 'Título próprio', tipo: 'bool' },
+      { nome: 'vocabulary_ok', rotulo: 'Vocabulário', tipo: 'bool' },
+      { nome: 'fixed_strings_ok', rotulo: 'Strings fixas', tipo: 'bool' },
+      { nome: 'tags_ok', rotulo: 'Tags', tipo: 'bool' },
+      { nome: 'cta_ok', rotulo: 'CTA', tipo: 'bool' },
+      { nome: 'hreflang_ok', rotulo: 'Hreflang', tipo: 'bool' },
+      { nome: 'locale_slug_ok', rotulo: 'Slug do idioma', tipo: 'bool' },
+      { nome: 'meta_length_ok', rotulo: 'Tamanho da meta', tipo: 'bool' },
+      { nome: 'lang_attr_ok', rotulo: 'Atributo lang', tipo: 'bool' },
+      { nome: 'score', rotulo: 'Score', tipo: 'numero' },
+      { nome: 'issues', rotulo: 'Problemas (JSON)', tipo: 'textarea', larga: true },
+      { nome: 'suggestions', rotulo: 'Sugestões', tipo: 'textarea', larga: true },
+      { nome: 'status', rotulo: 'Status', tipo: 'select', opcoes: ['ok', 'atenção', 'bloqueado'] },
+    ],
+  },
+
+  variants: {
+    colecao: 'variants',
+    titulo: 'Traduções',
+    subtitulo: 'A mesma matéria em outro idioma.',
+    campoTitulo: 'locale',
+    ordenar: 'locale',
+    expandir: 'asset',
+    colunas: ['locale', 'asset', 'status', 'reading_time'],
+    filtros: ['locale', 'status'],
+    busca: ['title', 'tags'],
+    campos: [
+      {
+        nome: 'asset',
+        rotulo: 'Matéria',
+        tipo: 'relacao',
+        colecao: 'assets',
+        rotuloRelacao: 'title',
+        obrigatorio: true,
+      },
+      { nome: 'locale', rotulo: 'Idioma', tipo: 'select', obrigatorio: true, opcoes: LOCAIS },
       { nome: 'title', rotulo: 'Título traduzido', tipo: 'text', larga: true },
       { nome: 'subtitle', rotulo: 'Subtítulo traduzido', tipo: 'text', larga: true },
       { nome: 'body_blocks', rotulo: 'Corpo traduzido (blocos)', tipo: 'body_blocks', larga: true },
-      { nome: 'proposed_slug', rotulo: 'Slug no idioma', tipo: 'text' },
+      { nome: 'proposed_slug', rotulo: 'Slug no idioma', tipo: 'text', larga: true },
       { nome: 'meta_description', rotulo: 'Meta description', tipo: 'textarea', larga: true },
+      { nome: 'reading_time', rotulo: 'Tempo de leitura (min)', tipo: 'numero' },
+      { nome: 'tags', rotulo: 'Tags', tipo: 'text', larga: true },
       {
         nome: 'translation_tool',
         rotulo: 'Ferramenta',
         tipo: 'select',
         opcoes: ['deepl', 'humano', 'deepl+revisao'],
       },
+      {
+        nome: 'reviewed_by',
+        rotulo: 'Revisado por',
+        tipo: 'relacao',
+        colecao: 'users',
+        rotuloRelacao: 'email',
+      },
+      // Valores REAIS de `variants.status` (o Core usa estes, não rascunho).
       {
         nome: 'status',
         rotulo: 'Status',
@@ -1187,14 +1194,14 @@ export const MODULOS: Record<string, ModuloConfig> = {
 
   core_readiness: {
     colecao: 'core_readiness',
-    titulo: 'Prontidão Core',
-    subtitulo: 'O que falta para o Core aceitar a matéria.',
+    titulo: 'Prontidão para o Core',
+    subtitulo: 'O que ainda impede a matéria de virar rascunho no Core.',
     campoTitulo: 'asset',
-    ordenar: '-created',
+    ordenar: '-checked_at',
     expandir: 'asset',
-    colunas: ['asset', 'ready', 'created'],
+    colunas: ['asset', 'checked_at', 'ready', 'blockers'],
     filtros: ['ready'],
-    busca: [],
+    busca: ['blockers'],
     campos: [
       {
         nome: 'asset',
@@ -1202,9 +1209,11 @@ export const MODULOS: Record<string, ModuloConfig> = {
         tipo: 'relacao',
         colecao: 'assets',
         rotuloRelacao: 'title',
+        obrigatorio: true,
       },
-      { nome: 'ready', rotulo: 'Pronta para o Core', tipo: 'bool' },
-      { nome: 'notes', rotulo: 'O que falta', tipo: 'textarea', larga: true },
+      { nome: 'checked_at', rotulo: 'Verificado em', tipo: 'data' },
+      { nome: 'ready', rotulo: 'Pronto', tipo: 'bool' },
+      { nome: 'blockers', rotulo: 'Bloqueios', tipo: 'textarea', larga: true },
     ],
   },
 
@@ -1219,13 +1228,8 @@ export const MODULOS: Record<string, ModuloConfig> = {
     busca: ['title', 'body'],
     campos: [
       { nome: 'title', rotulo: 'Decisão', tipo: 'text', obrigatorio: true, larga: true },
-      { nome: 'body', rotulo: 'Por quê', tipo: 'textarea', larga: true },
-      {
-        nome: 'scope',
-        rotulo: 'Escopo',
-        tipo: 'select',
-        opcoes: ['global', 'canal', 'projeto', 'produto', 'conteudo'],
-      },
+      { nome: 'body', rotulo: 'Detalhe', tipo: 'textarea', larga: true },
+      { nome: 'scope', rotulo: 'Escopo', tipo: 'select', opcoes: ['conteúdo', 'sistema', 'marca'] },
       { nome: 'decided_at', rotulo: 'Decidido em', tipo: 'data' },
     ],
   },
