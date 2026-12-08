@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-08T13:50:07.674Z",
+  "generatedAt": "2026-12-08T15:31:58.765Z",
   "collections": [
     {
       "name": "users",
@@ -3034,6 +3034,284 @@
           "required": false,
           "system": false,
           "collectionRef": "users"
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "post_formats",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.role = 'admin'",
+        "update": "@request.auth.role = 'admin'",
+        "delete": "@request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "format_key",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "label",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "platform",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "Instagram",
+            "Facebook",
+            "TikTok",
+            "YouTube",
+            "LinkedIn",
+            "X",
+            "WhatsApp",
+            "Newsletter",
+            "Gossip",
+            "Site"
+          ]
+        },
+        {
+          "name": "placement",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "feed",
+            "carrossel",
+            "story",
+            "reels",
+            "shorts",
+            "video",
+            "texto",
+            "matéria",
+            "e-mail",
+            "dm",
+            "status",
+            "thread"
+          ]
+        },
+        {
+          "name": "media_kind",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "image",
+            "video",
+            "mixed",
+            "text"
+          ]
+        },
+        {
+          "name": "aspect_ratio",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "width_px",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "height_px",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "min_items",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "max_items",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "max_duration_s",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "max_file_mb",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "file_types",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "text_limit",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "safe_zone",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "source",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "checked_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "active",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "sort_order",
+          "type": "number",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "link_targets",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.role = 'admin'",
+        "update": "@request.auth.role = 'admin'",
+        "delete": "@request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "link_key",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "label",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "kind",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "Figaro",
+            "Afiliado",
+            "Partner",
+            "Social",
+            "Rastreio"
+          ]
+        },
+        {
+          "name": "scope",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "geral",
+            "experiencia"
+          ]
+        },
+        {
+          "name": "url",
+          "type": "url",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "partner",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "experience_label",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "locale",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "pt-BR",
+            "en",
+            "it",
+            "es",
+            "fr",
+            "de",
+            "todos"
+          ]
+        },
+        {
+          "name": "tracking_code",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "requires_login",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "active",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "last_checked_at",
+          "type": "date",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": []
