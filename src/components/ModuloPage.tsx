@@ -430,7 +430,8 @@ function FormRegistro({
                 // CategoriasSelect chama onChange(ids) com UM argumento. Passar
                 // `set` direto fazia o ARRAY virar o nome do campo e o valor
                 // undefined: o checkbox não marcava e a categoria nunca chegava
-                // ao banco (bug do modal de Fontes). Empacotar com o nome.
+                // ao banco (bug do modal de Fontes). Empacotar com o nome —
+                // mesmo padrão dos chips de relacao_multi abaixo.
                 <CategoriasSelect
                   value={(v as string[]) || []}
                   onChange={(ids) => set(c.nome, ids)}
@@ -442,7 +443,10 @@ function FormRegistro({
                 // bloco apareceria. Erro pego abrindo a tela, não no build.
                 <BlocosEditor valor={(v as Bloco[]) || []} onChange={(novo) => set(c.nome, novo)} />
               ) : c.tipo === 'relacao' ? (
-                <Select value={(v as string) || undefined} onValueChange={set}>
+                <Select
+                  value={(v as string) || undefined}
+                  onValueChange={(valor) => set(c.nome, valor)}
+                >
                   <SelectTrigger id={id} className="w-full">
                     <SelectValue placeholder="Selecione" />
                   </SelectTrigger>
