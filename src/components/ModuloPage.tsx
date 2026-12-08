@@ -254,7 +254,14 @@ function FormRegistro({
           continue // sem arquivo escolhido, não manda nada (não apaga o atual)
         }
 
-        if (c.tipo === 'numero') payload[c.nome] = v === '' || v === null ? null : Number(v)
+        if (c.tipo === 'body_blocks') {
+          // O campo é uma LISTA. Mandar '' (string vazia) é recusado pelo hook
+          // com "body_blocks precisa ser uma lista de blocos, não texto" — e
+          // era exatamente o que acontecia ao criar matéria sem bloco: o
+          // valor inicial é '' e caía no ramo genérico. Provado por HTTP em
+          // 08/12: '' dá 400, [] dá 200.
+          payload[c.nome] = Array.isArray(v) ? v : []
+        } else if (c.tipo === 'numero') payload[c.nome] = v === '' || v === null ? null : Number(v)
         else if (c.tipo === 'multi' || c.tipo === 'categorias_multi' || c.tipo === 'relacao_multi')
           // relação múltipla é lista de ids: mandar string quebraria o PATCH
           payload[c.nome] = Array.isArray(v) ? v : v ? [v] : []
