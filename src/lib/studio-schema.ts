@@ -430,6 +430,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
       {
         nome: 'status',
         rotulo: 'Status',
+        obrigatorio: true,
         // Valores REAIS de `briefs.status`. A tela oferecia 'aberta',
         // 'consumida' e 'aprovada' — só 'aprovada' existe.
         tipo: 'select',
