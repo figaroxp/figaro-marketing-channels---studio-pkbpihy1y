@@ -1,6 +1,11 @@
 // 0110_diag_pauta_artigo.js
+//
 // Conta de diagnóstico temporária para testar criação real de briefs e assets
 // por HTTP. Removida na 0111, na mesma entrega.
+//
+// ⚠ NÃO usar `throw` para relatar aqui: migração que lança erro tem a
+// transação DESFEITA — a conta não existe depois. `throw` serve para relatar
+// leitura, não para gravar. Aqui só console.log.
 
 migrate(
   (app) => {
@@ -34,7 +39,7 @@ migrate(
       catId = ''
     }
 
-    throw new Error('[0110] conta criada | categoria de teste: ' + catId)
+    console.log('[0110] conta criada | categoria de teste: ' + catId)
   },
   (app) => {},
 )
