@@ -427,7 +427,14 @@ function FormRegistro({
                   })}
                 </div>
               ) : c.tipo === 'categorias_multi' ? (
-                <CategoriasSelect value={(v as string[]) || []} onChange={set} />
+                // CategoriasSelect chama onChange(ids) com UM argumento. Passar
+                // `set` direto fazia o ARRAY virar o nome do campo e o valor
+                // undefined: o checkbox não marcava e a categoria nunca chegava
+                // ao banco (bug do modal de Fontes, 11/12). Empacotar com o nome.
+                <CategoriasSelect
+                  value={(v as string[]) || []}
+                  onChange={(ids) => set(c.nome, ids)}
+                />
               ) : c.tipo === 'body_blocks' ? (
                 // editor dos 6 tipos de bloco do Core (contrato de 06/12).
                 // `set` recebe (nomeDoCampo, valor) — passar `set` direto faria
@@ -475,7 +482,7 @@ function FormRegistro({
                         key={r.id}
                         aria-pressed={ativo}
                         onClick={() =>
-                          set(ativo ? ativos.filter((x) => x !== r.id) : [...ativos, r.id])
+                          set(c.nome, ativo ? ativos.filter((x) => x !== r.id) : [...ativos, r.id])
                         }
                         className={
                           ativo
