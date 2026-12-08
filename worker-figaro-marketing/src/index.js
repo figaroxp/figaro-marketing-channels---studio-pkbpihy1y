@@ -444,10 +444,14 @@ export default {
         }
 
         // 2. o artigo existe? mídia órfã não serve de nada
+        //    `core_article_ref` NÃO existe em content_asset: o schema do Core só
+        //    tem `core_partner_ref` (em partner). O link de volta do artigo vive
+        //    no Studio (`assets.core_article_id`), não aqui. Pedir coluna
+        //    inexistente dá 42703 e derrubava a rota inteira.
         const artigo = await restGetDiag(
           env,
           'content_asset',
-          `idempotency_key=eq.${encodeURIComponent(m.asset_key)}&select=id,core_article_ref`,
+          `idempotency_key=eq.${encodeURIComponent(m.asset_key)}&select=id`,
         )
         if (!artigo.ok) {
           return erro(
