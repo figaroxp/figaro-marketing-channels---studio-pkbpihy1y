@@ -47,7 +47,7 @@ migrate(
     } catch (e) {
       problemas.push('media_consents ilegivel: ' + e)
     }
-    if (consents !== 0) problemas.push('media_consents tem ' + consents, esperava 0)
+    if (consents !== 0) problemas.push('media_consents tem ' + consents + ', esperava 0')
 
     // ── as correções da 0107 continuam de pé ───────────────────────────
     const variants = app.findCollectionByNameOrId('variants')
@@ -88,7 +88,8 @@ migrate(
         problemas.push(nome + ' ilegivel: ' + e)
       }
       contagens[nome] = n
-      if (n !== esperadas[nome]) problemas.push(nome + ': ' + n + ' (esperava ' + esperadas[nome] + ')')
+      if (n !== esperadas[nome])
+        problemas.push(nome + ': ' + n + ' (esperava ' + esperadas[nome] + ')')
     }
 
     if (problemas.length) throw new Error('[0108] ' + problemas.join(' | '))
