@@ -42,9 +42,9 @@
 // ─────────────────────────────────────────────────────────────────────
 // O QUE ESTE ARQUIVO NÃO FAZ
 // ─────────────────────────────────────────────────────────────────────
-// Não envia mídia junto do artigo: o Worker ainda não tem rota para isso (ver
-// `artifacts/proposta-midia-e-sync-core.md`). Envia só o que o contrato atual
-// do Worker aceita.
+// Não envia mídia junto do artigo: o Worker tem rota própria para isso, e ela
+// roda depois que o artigo é confirmado (ver `envia_midia.pb.js`). Aqui vai só
+// o que o contrato atual do Worker aceita para o texto.
 //
 // ARQUITETURA (04/12/2026)
 //   Skip → Cloudflare Worker (HMAC) → Supabase `marketingchannels`.
@@ -264,6 +264,19 @@ cronAdd('fila_commit_worker', '*/5 * * * *', async () => {
 
   for (const a of arts) {
     try {
+      // SLUG: preenchido, nunca inventado (Daniel, 08/12/2026).
+      // Antes aqui havia `|| a.id`: quando o slug faltava, o Studio mandava o
+      // id do registro como se fosse slug. Isso criava um slug que ninguém
+      // escreveu e que ninguém consegue adivinhar. O campo é OBRIGATÓRIO no
+      // banco desde então, justamente para isto não acontecer; se ainda assim
+      // vier vazio (registro antigo ou importação), o envio NÃO sai e o
+      // registro fica pendente com aviso — não se inventa slug.
+      const slug = a.getString('proposed_slug')
+      if (slug === '') {
+        console.warn('[commit] asset ' + a.id + ' sem proposed_slug — não envia, fica pendente')
+        continue
+      }
+
       const idem = a.getString('idempotency_key') || 'pb-' + a.id
       if (!a.getString('idempotency_key')) {
         a.set('idempotency_key', idem)
@@ -285,7 +298,7 @@ cronAdd('fila_commit_worker', '*/5 * * * *', async () => {
       const corpo = {
         asset: {
           title: a.getString('title'),
-          slug: a.getString('proposed_slug') || a.id,
+          slug: slug,
           body_blocks: a.get('body_blocks') || [],
           category_slug: categorySlug,
           skill: a.getString('skill') || null,
