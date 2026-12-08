@@ -398,7 +398,10 @@ function FormRegistro({
                 <CategoriasSelect value={(v as string[]) || []} onChange={set} />
               ) : c.tipo === 'body_blocks' ? (
                 // editor dos 6 tipos de bloco do Core (contrato de 06/12).
-                <BlocosEditor valor={(v as Bloco[]) || []} onChange={set} />
+                // `set` recebe (nomeDoCampo, valor) — passar `set` direto faria
+                // o ARRAY virar o nome do campo e o valor undefined, e nenhum
+                // bloco apareceria. Erro pego abrindo a tela, não no build.
+                <BlocosEditor valor={(v as Bloco[]) || []} onChange={(novo) => set(c.nome, novo)} />
               ) : c.tipo === 'relacao' ? (
                 <Select value={(v as string) || undefined} onValueChange={set}>
                   <SelectTrigger id={id} className="w-full">
