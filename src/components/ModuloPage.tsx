@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { CheckCircle2, Pencil, Plus, Search, XCircle } from 'lucide-react'
 import pb from '@/lib/pocketbase/client'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
+import { extractFieldErrors } from '@/lib/pocketbase/errors'
 import { MODULOS, type Campo, type ModuloConfig } from '@/lib/studio-schema'
 import { CategoriasSelect } from '@/components/CategoriasSelect'
 import { BlocosEditor, type Bloco } from '@/components/BlocosEditor'
@@ -289,7 +290,26 @@ function FormRegistro({
       qc.invalidateQueries({ queryKey: ['dashboard'] })
       onFechar()
     },
-    onError: (e) => setErro(getErrorMessage(e)),
+    onError: (e) => {
+      // "Something went wrong." NÃO é a mensagem do PocketBase — é o que sobra
+      // quando a resposta de erro não traz `data` por campo. Nesse caso o
+      // detalhe (error.message e o status) fica escondido e a tela vira um
+      // beco sem saída: o modal não fecha, nada é gravado e ninguém sabe por
+      // quê. Foi o que aconteceu na criação de Matéria em 08/12.
+      const generico = getErrorMessage(e)
+      let detalhe = ''
+      const qualquer = e as Any
+      if (qualquer && qualquer.status) detalhe += ` [HTTP ${qualquer.status}]`
+      if (qualquer && qualquer.response && qualquer.response.message) {
+        detalhe += ` ${qualquer.response.message}`
+      }
+      // campos recusados, quando existirem
+      const campos = extractFieldErrors(e)
+      const lista = Object.keys(campos)
+        .map((k) => `${k}: ${campos[k]}`)
+        .join(' · ')
+      setErro(`${generico}${detalhe}${lista ? ` — ${lista}` : ''}`)
+    },
   })
 
   useEffect(() => {
